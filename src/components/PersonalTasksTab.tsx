@@ -24,6 +24,8 @@ import {
   extractAdministrativeDocumentOcr,
   getQuarterPeriodLabels,
   formatVnNumber,
+  formatDateDdMmYyyy,
+  autoMaskDdMmYyyyInput,
   type KpiTask,
   type QuarterCode,
   type DigitalEvidenceFile,
@@ -992,9 +994,9 @@ export const PersonalTasksTab: React.FC<PersonalTasksTabProps> = ({
 
                       {/* Column 5: Dates & Status */}
                       <td className="py-3.5 px-3 align-top text-center font-mono text-[11px] tabular-nums">
-                        <div className="text-slate-500">Hạn: {task.dueDate}</div>
+                        <div className="text-slate-500">Hạn: {formatDateDdMmYyyy(task.dueDate)}</div>
                         <div className="text-slate-900 font-semibold mt-0.5">
-                          Xong: {task.completedDate}
+                          Xong: {formatDateDdMmYyyy(task.completedDate)}
                         </div>
                         <div className="text-emerald-700 font-sans font-semibold mt-1 flex items-center justify-center gap-1">
                           <CheckCircle2 className="w-3 h-3" />
@@ -1474,25 +1476,33 @@ export const PersonalTasksTab: React.FC<PersonalTasksTabProps> = ({
                 </div>
                 <div>
                   <label htmlFor="task-due-input" className="block font-semibold text-slate-700 mb-1">
-                    Hạn hoàn thành
+                    Hạn hoàn thành (dd/mm/yyyy)
                   </label>
                   <input
                     id="task-due-input"
-                    type="date"
-                    value={dueDate}
-                    onChange={(e) => setDueDate(e.target.value)}
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={10}
+                    placeholder="dd/mm/yyyy (VD: 25/12/2026)"
+                    value={formatDateDdMmYyyy(dueDate)}
+                    onChange={(e) => setDueDate(autoMaskDdMmYyyyInput(e.target.value))}
+                    onBlur={(e) => setDueDate(formatDateDdMmYyyy(e.target.value))}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono"
                   />
                 </div>
                 <div>
                   <label htmlFor="task-done-input" className="block font-semibold text-slate-700 mb-1">
-                    Ngày hoàn thành thực tế
+                    Ngày hoàn thành thực tế (dd/mm/yyyy)
                   </label>
                   <input
                     id="task-done-input"
-                    type="date"
-                    value={completedDate}
-                    onChange={(e) => setCompletedDate(e.target.value)}
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={10}
+                    placeholder="dd/mm/yyyy (VD: 22/12/2026)"
+                    value={formatDateDdMmYyyy(completedDate)}
+                    onChange={(e) => setCompletedDate(autoMaskDdMmYyyyInput(e.target.value))}
+                    onBlur={(e) => setCompletedDate(formatDateDdMmYyyy(e.target.value))}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono"
                   />
                 </div>

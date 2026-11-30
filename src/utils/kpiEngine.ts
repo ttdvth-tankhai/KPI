@@ -539,7 +539,9 @@ export function calculateWeightedQuarterKpi(
     }
     if (
       task.criteriaC >= 1.0 ||
-      (task.completedDate && task.dueDate && task.completedDate <= task.dueDate)
+      (task.completedDate &&
+        task.dueDate &&
+        parseDdMmYyyyToIso(task.completedDate) <= parseDdMmYyyyToIso(task.dueDate))
     ) {
       onTimeTasks += 1;
     }
@@ -1126,6 +1128,90 @@ export function formatVnNumber(value: number, decimals = 2): string {
 }
 
 /**
+ * Formats any ISO date string (YYYY-MM-DD) or Vietnamese date string (D/M/YYYY or DD/MM/YYYY)
+ * strictly into dd/mm/yyyy format (e.g. '1986-05-12' -> '12/05/1986').
+ */
+export function formatDateDdMmYyyy(value: string | undefined | null): string {
+  const raw = String(value ?? '').trim();
+  if (!raw) return '';
+
+  // Match ISO YYYY-MM-DD (or YYYY/MM/DD)
+  const isoMatch = raw.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+  if (isoMatch) {
+    const [, yyyy, mm, dd] = isoMatch;
+    return `${dd.padStart(2, '0')}/${mm.padStart(2, '0')}/${yyyy}`;
+  }
+
+  // Match DD/MM/YYYY or D/M/YYYY or DD-MM-YYYY
+  const vnMatch = raw.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+  if (vnMatch) {
+    const [, dd, mm, yyyy] = vnMatch;
+    return `${dd.padStart(2, '0')}/${mm.padStart(2, '0')}/${yyyy}`;
+  }
+
+  return raw;
+}
+
+/**
+ * Converts a dd/mm/yyyy string into ISO YYYY-MM-DD format for native date inputs or chronological sorting.
+ */
+export function parseDdMmYyyyToIso(value: string | undefined | null): string {
+  const raw = String(value ?? '').trim();
+  if (!raw) return '';
+
+  const isoMatch = raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (isoMatch) {
+    const [, yyyy, mm, dd] = isoMatch;
+    return `${yyyy}-${mm.padStart(2, '0')}-${dd.padStart(2, '0')}`;
+  }
+
+  const vnMatch = raw.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+  if (vnMatch) {
+    const [, dd, mm, yyyy] = vnMatch;
+    return `${yyyy}-${mm.padStart(2, '0')}-${dd.padStart(2, '0')}`;
+  }
+
+  return raw;
+}
+
+/**
+ * Auto-masks user typing into dd/mm/yyyy (e.g. typing "12051986" becomes "12/05/1986").
+ */
+export function autoMaskDdMmYyyyInput(raw: string): string {
+  const trimmed = String(raw ?? '').trim();
+  // If pasted as ISO YYYY-MM-DD, convert immediately
+  if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(trimmed)) {
+    return formatDateDdMmYyyy(trimmed);
+  }
+  // If user is typing with slashes already, normalize characters
+  if (trimmed.includes('/')) {
+    return trimmed.replace(/[^0-9/]/g, '').slice(0, 10);
+  }
+  const digits = trimmed.replace(/\D/g, '').slice(0, 8);
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4, 8)}`;
+}
+
+/**
+ * Splits a date string (dd/mm/yyyy or YYYY-MM-DD) into { day, month, year } for Vietnamese A4 form headers
+ * ("..., ngày ... tháng ... năm ...").
+ */
+export function splitDdMmYyyyParts(
+  value: string | undefined | null,
+  fallback = { day: '26', month: '12', year: '2026' }
+): { day: string; month: string; year: string } {
+  const formatted = formatDateDdMmYyyy(value);
+  const match = formatted.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (!match) return fallback;
+  return {
+    day: match[1],
+    month: match[2],
+    year: match[3],
+  };
+}
+
+/**
  * Generates a UTF-8 CSV string with BOM for Excel export.
  */
 export function exportTasksToCsvString(tasks: KpiTask[]): string {
@@ -1170,8 +1256,8 @@ export function exportTasksToCsvString(tasks: KpiTask[]): string {
       t.assignedQty,
       t.completedQty,
       t.weight,
-      t.dueDate,
-      t.completedDate,
+      formatDateDdMmYyyy(t.dueDate),
+      formatDateDdMmYyyy(t.completedDate),
       t.criteriaA,
       t.criteriaB,
       t.criteriaC,
@@ -1465,8 +1551,8 @@ export function exportFullProfileToExcelXls(payload: FullProfileExcelPayload): s
         <td style="text-align:center;">${t.assignedQty}</td>
         <td style="text-align:center;">${t.completedQty}</td>
         <td style="text-align:center;">${formatVnNumber(t.weight, 1)}</td>
-        <td style="text-align:center;">${escapeHtmlText(t.dueDate)}</td>
-        <td style="text-align:center;">${escapeHtmlText(t.completedDate)}</td>
+        <td style="text-align:center;">${escapeHtmlText(formatDateDdMmYyyy(t.dueDate))}</td>
+        <td style="text-align:center;">${escapeHtmlText(formatDateDdMmYyyy(t.completedDate))}</td>
         <td style="text-align:center;">${formatVnNumber(t.criteriaA)}</td>
         <td style="text-align:center;">${formatVnNumber(t.criteriaB)}</td>
         <td style="text-align:center;">${formatVnNumber(t.criteriaC)}</td>

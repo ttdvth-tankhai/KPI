@@ -11,9 +11,13 @@ import {
   Building2,
   Flag,
   Layers,
+  Calendar,
 } from 'lucide-react';
 import {
   parseCustomAgencyRegulationFile,
+  formatDateDdMmYyyy,
+  parseDdMmYyyyToIso,
+  autoMaskDdMmYyyyInput,
   type UserProfile,
   type JobPositionTemplate,
   type EvaluationTrackType,
@@ -461,15 +465,47 @@ export const PersonalProfileTab: React.FC<PersonalProfileTabProps> = ({
 
             <div>
               <label htmlFor="prof-dob" className="block font-bold text-slate-800 mb-1.5">
-                Ngày tháng năm sinh
+                Ngày tháng năm sinh <span className="text-xs font-mono text-slate-500">(dd/mm/yyyy)</span>
               </label>
-              <input
-                id="prof-dob"
-                type="date"
-                value={profile.dob}
-                onChange={(e) => handleFieldChange('dob', e.target.value)}
-                className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg font-mono focus:outline-none focus:border-[#7A1C24]"
-              />
+              <div className="relative flex items-center">
+                <input
+                  id="prof-dob"
+                  data-testid="profile-dob-input"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={10}
+                  placeholder="dd/mm/yyyy (VD: 12/05/1986)"
+                  value={formatDateDdMmYyyy(profile.dob)}
+                  onChange={(e) =>
+                    handleFieldChange('dob', autoMaskDdMmYyyyInput(e.target.value))
+                  }
+                  onBlur={(e) =>
+                    handleFieldChange('dob', formatDateDdMmYyyy(e.target.value))
+                  }
+                  className="w-full pl-3.5 pr-10 py-2 text-sm border border-slate-300 rounded-lg font-mono font-semibold text-slate-900 focus:outline-none focus:border-[#7A1C24]"
+                />
+                <label
+                  title="Chọn ngày sinh từ lịch (tự động chuyển sang dd/mm/yyyy)"
+                  className="absolute right-2 flex items-center justify-center w-7 h-7 rounded-md text-slate-500 hover:text-[#7A1C24] hover:bg-slate-100 cursor-pointer overflow-hidden"
+                >
+                  <Calendar className="w-4 h-4 pointer-events-none" />
+                  <input
+                    type="date"
+                    aria-label="Chọn ngày tháng năm sinh từ lịch"
+                    value={
+                      /^\d{4}-\d{2}-\d{2}$/.test(parseDdMmYyyyToIso(profile.dob))
+                        ? parseDdMmYyyyToIso(profile.dob)
+                        : '1986-05-12'
+                    }
+                    onChange={(e) => {
+                      if (e.target.value) {
+                        handleFieldChange('dob', formatDateDdMmYyyy(e.target.value));
+                      }
+                    }}
+                    className="absolute inset-0 opacity-0 cursor-pointer"
+                  />
+                </label>
+              </div>
             </div>
           </div>
         </div>

@@ -17,6 +17,10 @@ import {
   extractAdministrativeDocumentOcr,
   calculatePublicServiceEvaluation,
   parseCustomAgencyRegulationFile,
+  formatDateDdMmYyyy,
+  parseDdMmYyyyToIso,
+  autoMaskDdMmYyyyInput,
+  splitDdMmYyyyParts,
   type KpiTask,
   type GeneralCriterion,
   type ApprovalRecord,
@@ -306,8 +310,13 @@ test('calculateExcellenceQuota enforces 20% cap on Hoàn thành xuất sắc nhi
   assert.equal(emulation.cstdCount, 2);
 });
 
-test('formatVnNumber and exportTasksToCsvString format data cleanly', () => {
+test('formatVnNumber, dd/mm/yyyy date utilities, and exportTasksToCsvString format data cleanly', () => {
   assert.equal(formatVnNumber(90.94), '90,94');
+  assert.equal(formatDateDdMmYyyy('1986-05-12'), '12/05/1986');
+  assert.equal(formatDateDdMmYyyy('5/8/1991'), '05/08/1991');
+  assert.equal(parseDdMmYyyyToIso('12/05/1986'), '1986-05-12');
+  assert.equal(autoMaskDdMmYyyyInput('12051986'), '12/05/1986');
+  assert.deepEqual(splitDdMmYyyyParts('26/12/2026'), { day: '26', month: '12', year: '2026' });
   const csv = exportTasksToCsvString([]);
   assert.ok(csv.includes('Nhiệm vụ và sản phẩm'));
 });

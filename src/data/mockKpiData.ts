@@ -17,7 +17,7 @@ import type {
 
 export const INITIAL_USER_PROFILE: UserProfile = {
   fullName: 'Nguyễn Minh An',
-  dob: '1986-05-12',
+  dob: '12/05/1986',
   employeeCode: 'CB-2026-018',
   agencyName: 'Đảng ủy - UBND Phường Tân Khai',
   department: 'Văn phòng Đảng ủy - HĐND & UBND',
@@ -59,7 +59,7 @@ export const INITIAL_USER_PROFILE: UserProfile = {
 
 export const EMPTY_INITIAL_USER_PROFILE: UserProfile = {
   fullName: '',
-  dob: '1990-01-01',
+  dob: '',
   employeeCode: '',
   agencyName: 'UBND Phường Tân Khai, TP. Đồng Nai',
   department: '',

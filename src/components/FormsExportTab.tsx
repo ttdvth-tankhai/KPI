@@ -12,6 +12,9 @@ import {
   calculateTaskCriteriaAverage,
   calculatePublicServiceEvaluation,
   formatVnNumber,
+  formatDateDdMmYyyy,
+  autoMaskDdMmYyyyInput,
+  splitDdMmYyyyParts,
   type UserProfile,
   type KpiTask,
   type GeneralCriterion,
@@ -74,8 +77,14 @@ export const FormsExportTab: React.FC<FormsExportTabProps> = ({
     : profile.govRegulationMode === 'nd233_public_service'
     ? 'Nghị định số 233/2026/NĐ-CP ngày 26/6/2026 của Chính phủ'
     : activeRegulation?.govRegulationTitle ?? 'Quy chế đánh giá Cơ quan / Đơn vị';
-  const signLocationAndDate =
-    activeRegulation?.reportSignLocationAndDate ?? 'Tân Khai, ngày 26 tháng 12 năm 2026';
+  const [signPlace, setSignPlace] = useState('Tân Khai');
+  const [signDateDdMmYyyy, setSignDateDdMmYyyy] = useState(`26/12/${evalYear}`);
+  const { day: sDay, month: sMonth, year: sYear } = splitDdMmYyyyParts(signDateDdMmYyyy, {
+    day: '26',
+    month: '12',
+    year: String(evalYear),
+  });
+  const signLocationAndDate = `${signPlace.trim() || 'Tân Khai'}, ngày ${sDay} tháng ${sMonth} năm ${sYear}`;
   const genMax = isCustomAgencyReg
     ? customReg?.generalMaxScore ?? 30
     : activeRegulation?.generalMaxScore ?? 30;
@@ -223,7 +232,7 @@ export const FormsExportTab: React.FC<FormsExportTabProps> = ({
     }
   };
 
-  const formattedDob = profile.dob.split('-').reverse().join('/');
+  const formattedDob = formatDateDdMmYyyy(profile.dob) || '....../....../..........';
 
   return (
     <div className="space-y-6">
@@ -322,6 +331,41 @@ export const FormsExportTab: React.FC<FormsExportTabProps> = ({
               <Printer className="w-3.5 h-3.5" />
               In / Lưu PDF
             </button>
+          </div>
+        </div>
+
+        {/* Tùy chỉnh nhanh Địa danh & Ngày ký phiếu (dd/mm/yyyy) trên trang A4 */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2.5 border-t border-slate-100 text-xs">
+          <div className="flex flex-wrap items-center gap-2 text-slate-700">
+            <span className="font-bold text-slate-800">Địa danh & Ngày ký trên Phiếu A4:</span>
+            <input
+              type="text"
+              data-testid="a4-sign-place-input"
+              aria-label="Địa danh ký phiếu"
+              value={signPlace}
+              onChange={(e) => setSignPlace(e.target.value)}
+              placeholder="VD: Tân Khai"
+              className="w-28 px-2.5 py-1 border border-slate-300 rounded-md font-semibold text-slate-900"
+            />
+            <span className="text-slate-500">Ngày ký (dd/mm/yyyy):</span>
+            <input
+              type="text"
+              data-testid="a4-sign-date-input"
+              aria-label="Ngày ký phiếu dd/mm/yyyy"
+              inputMode="numeric"
+              maxLength={10}
+              value={signDateDdMmYyyy}
+              onChange={(e) => setSignDateDdMmYyyy(autoMaskDdMmYyyyInput(e.target.value))}
+              onBlur={(e) => setSignDateDdMmYyyy(formatDateDdMmYyyy(e.target.value))}
+              placeholder="dd/mm/yyyy"
+              className="w-28 px-2.5 py-1 border border-slate-300 rounded-md font-mono font-bold text-[#7A1C24]"
+            />
+            <span className="italic text-slate-500">
+              → Hiển thị trên biểu mẫu: <strong className="text-slate-800">{signLocationAndDate}</strong>
+            </span>
+          </div>
+          <div className="text-slate-500 font-mono">
+            Ngày sinh cán bộ: <strong className="text-slate-800">{formattedDob}</strong>
           </div>
         </div>
 
@@ -1016,7 +1060,7 @@ export const FormsExportTab: React.FC<FormsExportTabProps> = ({
                 <div>
                   <div className="font-bold uppercase underline">ĐẢNG CỘNG SẢN VIỆT NAM</div>
                   <div className="italic text-xs mt-1.5">
-                    Tân Khai, ngày 26 tháng 12 năm 2026
+                    {signLocationAndDate}
                   </div>
                 </div>
               </div>
@@ -1025,13 +1069,13 @@ export const FormsExportTab: React.FC<FormsExportTabProps> = ({
                 <h2 className="text-base sm:text-lg font-bold uppercase">
                   BIÊN BẢN HỌP KIỂM ĐIỂM, ĐÁNH GIÁ XẾP LOẠI CHẤT LƯỢNG
                   <br />
-                  VÀ KIỂM PHIẾU TÍN NHIỆM TẬP THỂ, CÁ NHÂN NĂM 2026
+                  VÀ KIỂM PHIẾU TÍN NHIỆM TẬP THỂ, CÁ NHÂN NĂM {evalYear}
                 </h2>
               </div>
 
               <div className="space-y-2 text-justify">
                 <div>
-                  <strong>I. Thời gian, địa điểm:</strong> Bắt đầu lúc 14 giờ 00 ngày 26/12/2026 tại Phòng họp số 1 — {profile.agencyName}.
+                  <strong>I. Thời gian, địa điểm:</strong> Bắt đầu lúc 14 giờ 00 ngày {formatDateDdMmYyyy(signDateDdMmYyyy) || `26/12/${evalYear}`} tại Phòng họp số 1 — {profile.agencyName}.
                 </div>
                 <div>
                   <strong>II. Thành phần tham dự:</strong> Tổng số đảng viên/cán bộ được triệu tập: <strong>15 đồng chí</strong> (Có mặt: 15/15 đồng chí, đạt 100%).
