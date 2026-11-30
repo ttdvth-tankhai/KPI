@@ -17,8 +17,10 @@ import {
   type ClassificationLevel,
   type QuarterCode,
   type RegulationVersionConfig,
+  type KpiTask,
 } from '../utils/kpiEngine';
 import { DEPARTMENT_PERFORMANCE_ANALYTICS } from '../data/mockKpiData';
+import { InteractiveKpiAnalyticsRow } from './LucianUiWidgets';
 
 export type NavTabId =
   | 'overview'
@@ -35,6 +37,7 @@ export type NavTabId =
 interface OverviewTabProps {
   profile: UserProfile;
   activeRegulation?: RegulationVersionConfig;
+  tasks?: KpiTask[];
   totalScore: number;
   generalScore: number;
   kpiPillarScore: number;
@@ -64,6 +67,7 @@ interface OverviewTabProps {
 export const OverviewTab: React.FC<OverviewTabProps> = ({
   profile,
   activeRegulation,
+  tasks = [],
   totalScore,
   generalScore,
   kpiPillarScore,
@@ -491,6 +495,15 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Interactive Morphing Bar Chart (#095) & Re-Splitting Donut Chart (#097) */}
+      <InteractiveKpiAnalyticsRow
+        quarterSummaryList={quarterSummaryList}
+        criteriaBreakdown={criteriaBreakdown}
+        tasks={tasks}
+        generalScore={generalScore}
+        kpiPillarScore={kpiPillarScore}
+      />
 
       {/* Real-time Performance Analytics Charts Section */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

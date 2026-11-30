@@ -14,8 +14,8 @@ import {
   Users,
   Building2,
   HelpCircle,
-  HardDriveDownload,
   CheckCircle2,
+  ShieldCheck,
 } from 'lucide-react';
 import {
   calculateWeightedQuarterKpi,
@@ -72,6 +72,12 @@ import { HistoryArchiveTab } from './components/HistoryArchiveTab';
 import { AdminPermissionsTab } from './components/AdminPermissionsTab';
 import { OfflineIndicator } from './components/DesktopInstallerModal';
 import { SectorOnboardingModal } from './components/SectorOnboardingModal';
+import { AuthorSecurityModal } from './components/AuthorSecurityModal';
+import {
+  CommandKSearchButton,
+  MorphingExportButton,
+  UndoDeletePill,
+} from './components/LucianUiWidgets';
 
 const ROLE_LABELS: Record<UserRole, string> = {
   staff: 'Cán bộ / Viên chức / NLĐ',
@@ -152,6 +158,8 @@ export default function App() {
 
   const [sectorModalOpen, setSectorModalOpen] = useState(false);
   const [sectorModalTab, setSectorModalTab] = useState<'sector' | 'guide'>('sector');
+  const [authorSecurityOpen, setAuthorSecurityOpen] = useState(false);
+  const [lastDeletedTask, setLastDeletedTask] = useState<KpiTask | null>(null);
   const [toastMsg, setToastMsg] = useState('');
   const [lastAutoSaveTime, setLastAutoSaveTime] = useState<string>(() =>
     new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
@@ -336,8 +344,19 @@ export default function App() {
   };
 
   const handleDeleteTask = (taskId: string) => {
+    const found = tasks.find((t) => t.id === taskId) || null;
+    if (found) {
+      setLastDeletedTask(found);
+    }
     setTasks((prev) => prev.filter((t) => t.id !== taskId));
-    showToast('✓ Đã xóa đầu việc và tính lại tỷ lệ hoàn thành KPI.');
+    showToast('✓ Đã xóa đầu việc (Bạn có 5 giây ở góc dưới màn hình để bấm Hoàn tác nếu xóa nhầm).');
+  };
+
+  const handleUndoDeleteTask = () => {
+    if (!lastDeletedTask) return;
+    setTasks((prev) => [lastDeletedTask, ...prev.filter((t) => t.id !== lastDeletedTask.id)]);
+    showToast(`✓ Đã hoàn tác khôi phục đầu việc "${lastDeletedTask.title}" thành công!`);
+    setLastDeletedTask(null);
   };
 
   const handleClearAllTasks = () => {
@@ -709,16 +728,16 @@ export default function App() {
           icon: <Briefcase className="w-4 h-4" />,
         },
         {
-          id: 'approvals',
-          label: 'Thẩm định & Phê duyệt',
-          icon: <UserCheck className="w-4 h-4" />,
-          badge: `${approvals.length}`,
-        },
-        {
           id: 'collective',
-          label: 'Họp Chi bộ & Xét Thi đua',
+          label: 'Tổng hợp Excel Đơn vị & Thi đua',
           icon: <Users className="w-4 h-4" />,
           badge: `${activeRegulation.maxExcellenceQuotaPercent}% XS`,
+        },
+        {
+          id: 'approvals',
+          label: 'Sổ Theo dõi Thẩm định & Ý kiến',
+          icon: <UserCheck className="w-4 h-4" />,
+          badge: `${approvals.length}`,
         },
       ],
     },
@@ -748,8 +767,8 @@ export default function App() {
     forms: `Bước 4: Xuất Mẫu biểu chuẩn A4 (Mẫu ${profile.templateType}, Mẫu 05 & Phiếu ĐG) — Năm ${activeRegulation.evaluationYear}`,
     overview: `Tổng quan KPI 4 Quý & Kiểm điểm Năm ${activeRegulation.evaluationYear}`,
     positions: 'Danh mục Vị trí việc làm & Định mức chuẩn',
-    approvals: 'Thẩm định trực tuyến, Phê duyệt & Giải trình 2 chiều',
-    collective: `Khống chế ${activeRegulation.maxExcellenceQuotaPercent}% Xuất sắc, Họp Chi bộ & Xét Thi đua`,
+    approvals: 'Sổ Theo dõi Thẩm định, Ý kiến Lãnh đạo & Giải trình 2 chiều',
+    collective: `Gộp File Excel (.XLS) Đơn vị, Khống chế ${activeRegulation.maxExcellenceQuotaPercent}% Xuất sắc & Họp Chi bộ`,
     history: 'Kho lưu trữ lịch sử đánh giá nhiều năm',
     admin: `Cấu hình Phiên bản Quy định Năm (${activeRegulation.versionId}) & Sao lưu CSDL`,
   };
@@ -875,15 +894,19 @@ export default function App() {
           ))}
         </nav>
 
-        {/* 4. Compact Storage Info Footer at Bottom of Sidebar */}
-        <div className="px-3.5 py-2.5 border-t border-white/10 bg-[#3B0B10] text-[10.5px] text-rose-200/80 flex items-center justify-between shrink-0">
-          <span className="truncate">Lưu trữ: Bộ nhớ máy tính</span>
+        {/* 4. Compact Security & Author Footer at Bottom of Sidebar (Dev by TQD) */}
+        <div className="px-3.5 py-2.5 border-t border-white/10 bg-[#3B0B10] text-[10.5px] text-rose-200/90 flex items-center justify-between gap-2 shrink-0">
+          <span className="inline-flex items-center gap-1 truncate font-semibold text-emerald-300">
+            <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+            Bảo mật Cục bộ 100%
+          </span>
           <button
             type="button"
-            onClick={handleExportDatabaseJson}
-            className="text-amber-300 hover:text-white font-bold underline shrink-0 cursor-pointer"
+            data-testid="sidebar-author-security-btn"
+            onClick={() => setAuthorSecurityOpen(true)}
+            className="text-amber-300 hover:text-white font-extrabold underline shrink-0 cursor-pointer"
           >
-            Tải File Excel (.XLS)
+            Dev by TQD
           </button>
         </div>
       </aside>
@@ -913,26 +936,25 @@ export default function App() {
             </div>
           </div>
 
-          {/* Right Zone: Primary action buttons + Data Storage Status */}
+          {/* Right Zone: Primary action buttons + Command-K Search + Morphing Excel Export */}
           <div className="flex items-center gap-2 shrink-0">
+            <CommandKSearchButton
+              tasks={tasks}
+              templateType={profile.templateType}
+              onNavigateTab={setActiveTab}
+              onExportExcel={handleExportDatabaseJson}
+              onOpenSecurityModal={() => setAuthorSecurityOpen(true)}
+              onOpenGuideModal={() => handleOpenSectorModal('guide')}
+            />
+            <MorphingExportButton onClick={handleExportDatabaseJson} />
             <button
               type="button"
-              data-testid="topbar-export-excel-btn"
-              onClick={handleExportDatabaseJson}
-              title="Lưu toàn bộ Hồ sơ & Bảng điểm ra File Excel (.XLS) để mở xem trên Microsoft Excel hoặc gửi Zalo"
-              className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-emerald-900 bg-emerald-50 border border-emerald-300 rounded-lg hover:bg-emerald-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              data-testid="topbar-author-security-btn"
+              onClick={() => setAuthorSecurityOpen(true)}
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-700 bg-slate-100 border border-slate-300 rounded-lg hover:bg-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <HardDriveDownload className="w-3.5 h-3.5 text-emerald-700" />
-              <span>Lưu Hồ sơ ra Excel (.XLS)</span>
-            </button>
-            <button
-              type="button"
-              data-testid="topbar-open-sector-btn"
-              onClick={() => handleOpenSectorModal('sector')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-700 bg-slate-100 border border-slate-300 rounded-lg hover:bg-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Building2 className="w-3.5 h-3.5 text-[#7A1C24]" />
-              <span>Cấu hình Loại hình Đơn vị</span>
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
+              <span>Bảo mật & Tác giả (Dev by TQD)</span>
             </button>
             <button
               type="button"
@@ -1023,6 +1045,15 @@ export default function App() {
                   </button>
                 );
               })}
+              <button
+                type="button"
+                data-testid="topbar-open-sector-btn"
+                onClick={() => handleOpenSectorModal('sector')}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold text-amber-300 hover:text-white bg-slate-800/80 border border-slate-700 cursor-pointer"
+              >
+                <Building2 className="w-3 h-3" />
+                <span>Chi tiết Khối</span>
+              </button>
             </div>
           </div>
 
@@ -1088,12 +1119,82 @@ export default function App() {
         )}
 
         {/* Active View Viewport — ONLY this area scrolls on mouse wheel (Point 3) */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-8 print:overflow-visible">
-          <div className="max-w-7xl w-full mx-auto">
+        <main className="flex-1 overflow-y-auto p-4 sm:p-8 print:overflow-visible flex flex-col justify-between">
+          <div className="max-w-7xl w-full mx-auto space-y-5">
+            {/* Interactive 4-Step Workflow Progress Bar (Streamlines 4-Step Process from Any Screen) */}
+            <div
+              data-testid="workflow-4step-stepper"
+              className="bg-white border border-slate-200/90 rounded-xl p-2.5 shadow-2xs flex flex-wrap items-center justify-between gap-2 no-print"
+            >
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 flex-1">
+                {(
+                  [
+                    {
+                      id: 'profile',
+                      step: 'Bước 1/4',
+                      title: 'Hồ sơ & Quy chế',
+                      meta: profile.contractType || 'Hợp đồng lao động',
+                    },
+                    {
+                      id: 'tasks',
+                      step: 'Bước 2/4',
+                      title: 'Giao việc & KPI (Mẫu 05)',
+                      meta: `${tasks.length} đầu việc (${formatVnNumber(kpiCalc.kpiPercentage)}%)`,
+                    },
+                    {
+                      id: 'self_eval',
+                      step: 'Bước 3/4',
+                      title: 'Tự đánh giá & Kiểm điểm',
+                      meta: `${formatVnNumber(totalScore)}/100 điểm`,
+                    },
+                    {
+                      id: 'forms',
+                      step: 'Bước 4/4',
+                      title: 'Xuất Mẫu A4 & Word (.DOC)',
+                      meta: `Mẫu ${profile.templateType} · Mẫu 05`,
+                    },
+                  ] as const
+                ).map((st) => {
+                  const isCurrent = activeTab === st.id;
+                  return (
+                    <button
+                      key={st.id}
+                      type="button"
+                      data-testid={`stepper-btn-${st.id}`}
+                      onClick={() => setActiveTab(st.id)}
+                      className={`text-left px-3 py-2 rounded-lg border transition-all cursor-pointer ${
+                        isCurrent
+                          ? 'bg-[#7A1C24] text-white border-[#7A1C24] shadow-xs'
+                          : 'bg-slate-50/80 hover:bg-rose-50/60 text-slate-800 border-slate-200/90'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span
+                          className={`text-[10px] font-extrabold uppercase ${
+                            isCurrent ? 'text-amber-200' : 'text-[#7A1C24]'
+                          }`}
+                        >
+                          {st.step}
+                        </span>
+                        <span
+                          className={`text-[10px] font-mono font-bold truncate ${
+                            isCurrent ? 'text-rose-100' : 'text-slate-500'
+                          }`}
+                        >
+                          {st.meta}
+                        </span>
+                      </div>
+                      <div className="text-xs font-extrabold truncate mt-0.5">{st.title}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
             {activeTab === 'overview' && (
               <OverviewTab
                 profile={profile}
                 activeRegulation={activeRegulation}
+                tasks={tasks}
                 totalScore={totalScore}
                 generalScore={generalCalc.selfTotal}
                 kpiPillarScore={kpiCalc.kpiPillarScore}
@@ -1320,6 +1421,38 @@ export default function App() {
               />
             )}
           </div>
+
+          {/* Official Bottom Workspace Footer (Dev by TQD & Zero-Server Security Badge) */}
+          <footer
+            data-testid="app-footer-tqd"
+            className="max-w-7xl w-full mx-auto mt-8 pt-4 border-t border-slate-200/90 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 no-print"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-extrabold text-[#7A1C24]">e-KPI TÂN KHAI</span>
+              <span>·</span>
+              <span>
+                Hệ thống Đánh giá, Xếp loại Chất lượng & Kiểm điểm Liên thông — Phường Tân Khai, TP. Đồng Nai
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-800">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
+                Bảo mật Cục bộ 100% (Zero-Server · NĐ 13/2023/NĐ-CP)
+              </span>
+              <button
+                type="button"
+                data-testid="footer-dev-by-tqd-btn"
+                onClick={() => setAuthorSecurityOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-[#541218] text-amber-200 hover:bg-[#7A1C24] hover:text-white text-[11px] font-extrabold transition-colors cursor-pointer"
+              >
+                <span>Dev by TQD</span>
+                <span className="text-[10px] text-rose-200 font-normal">
+                  (Bản quyền & Chính sách Bảo mật)
+                </span>
+              </button>
+            </div>
+          </footer>
         </main>
       </div>
 
@@ -1331,6 +1464,21 @@ export default function App() {
         onUpdateProfile={setProfile}
         onClose={() => setSectorModalOpen(false)}
         onShowToast={showToast}
+      />
+
+      {/* Author, Initiative Profile, License & Security Policy Modal (Dev by TQD) */}
+      <AuthorSecurityModal
+        isOpen={authorSecurityOpen}
+        onClose={() => setAuthorSecurityOpen(false)}
+        versionId={activeRegulation.versionId}
+        evaluationYear={activeRegulation.evaluationYear}
+      />
+
+      {/* Element #470: 5-Second Countdown Ring Undo Pill when a KPI Task is deleted */}
+      <UndoDeletePill
+        deletedTaskTitle={lastDeletedTask?.title || null}
+        onUndo={handleUndoDeleteTask}
+        onExpire={() => setLastDeletedTask(null)}
       />
 
       {/* Offline Status Banner */}

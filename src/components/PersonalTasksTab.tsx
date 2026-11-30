@@ -30,6 +30,7 @@ import {
   type UnitGovernanceType,
   type RegulationVersionConfig,
 } from '../utils/kpiEngine';
+import { AnimatedExcelDropzone } from './LucianUiWidgets';
 
 interface PersonalTasksTabProps {
   tasks: KpiTask[];
@@ -517,6 +518,13 @@ export const PersonalTasksTab: React.FC<PersonalTasksTabProps> = ({
           )}
         </div>
       </div>
+
+      {/* Element #432: Animated Drag-and-Drop File Upload Zone with Progress Ring for Excel (.XLS / .CSV) */}
+      {onImportTasksFromFile && (
+        <AnimatedExcelDropzone
+          onFileLoaded={(content) => onImportTasksFromFile(content)}
+        />
+      )}
 
       {/* NEW SECTION: OCR Document Extraction & Legal Basis / Assignment Decisions Repository (Đảng · Nhà nước · Đơn vị sự nghiệp công lập) */}
       {showLegalBasisPanel && (
