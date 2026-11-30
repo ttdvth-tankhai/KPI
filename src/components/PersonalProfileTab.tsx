@@ -24,6 +24,10 @@ interface PersonalProfileTabProps {
   jobPositions: JobPositionTemplate[];
   onUpdateProfile: (updated: UserProfile) => void;
   onNavigateForms: () => void;
+  onNavigateNextStep?: () => void;
+  onShowToast?: (msg: string) => void;
+  onExportBackupFile?: () => void;
+  onImportBackupFile?: (fileText: string) => void;
 }
 
 export const PersonalProfileTab: React.FC<PersonalProfileTabProps> = ({
@@ -31,8 +35,25 @@ export const PersonalProfileTab: React.FC<PersonalProfileTabProps> = ({
   jobPositions,
   onUpdateProfile,
   onNavigateForms,
+  onNavigateNextStep,
+  onShowToast,
+  onExportBackupFile,
+  onImportBackupFile,
 }) => {
   const [savedBanner, setSavedBanner] = useState(false);
+  const [lastSavedTime, setLastSavedTime] = useState('');
+
+  const notifySaved = (customMessage?: string) => {
+    const nowStr = new Date().toLocaleTimeString('vi-VN');
+    setLastSavedTime(nowStr);
+    setSavedBanner(true);
+    if (onShowToast) {
+      onShowToast(
+        customMessage ||
+          `✓ Đã lưu và cập nhật Hồ sơ cá nhân (${profile.fullName} — ${profile.contractType || 'Hợp đồng lao động'}) lúc ${nowStr} vào bộ nhớ máy tính!`
+      );
+    }
+  };
 
   const handleFieldChange = <K extends keyof UserProfile>(field: K, value: UserProfile[K]) => {
     onUpdateProfile({
@@ -48,14 +69,15 @@ export const PersonalProfileTab: React.FC<PersonalProfileTabProps> = ({
 
     if (govType === 'public_service_center') {
       defaultDoc = 'QĐ-108/QĐ-TTDVTH';
-      defaultContract = 'Hợp đồng làm việc Viên chức';
+      defaultContract =
+        profile.contractType && profile.contractType.includes('Hợp đồng')
+          ? profile.contractType
+          : 'Hợp đồng lao động';
       defaultPosId = 'pos-public-service-center';
     } else if (govType === 'party_org') {
       defaultDoc = 'QĐ-15/QĐ-ĐU';
-      defaultContract = 'Biên chế công chức';
     } else {
       defaultDoc = 'QĐ-89/QĐ-UBND';
-      defaultContract = 'Biên chế công chức';
     }
 
     onUpdateProfile({
@@ -65,12 +87,20 @@ export const PersonalProfileTab: React.FC<PersonalProfileTabProps> = ({
       contractType: defaultContract,
       jobPositionId: defaultPosId,
     });
+    notifySaved(
+      `✓ Đã cập nhật Khung quy chế đơn vị sang "${
+        govType === 'public_service_center'
+          ? 'Khối Đơn vị Sự nghiệp công lập'
+          : govType === 'state_admin'
+          ? 'Khối Hành chính Nhà nước'
+          : 'Khối Đảng - Đoàn thể'
+      }" và tự động lưu vào máy!`
+    );
   };
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    setSavedBanner(true);
-    setTimeout(() => setSavedBanner(false), 3500);
+    notifySaved();
   };
 
   const activeGovernance: UnitGovernanceType = profile.governanceType || 'party_org';
@@ -86,37 +116,110 @@ export const PersonalProfileTab: React.FC<PersonalProfileTabProps> = ({
       {/* Header matching Video 1 (0:58) */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
+          <div className="text-xs font-extrabold text-[#7A1C24] uppercase tracking-wide">
+            BƯỚC 1 / 4 TRONG QUY TRÌNH ĐÁNH GIÁ
+          </div>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Hồ sơ cá nhân & Thiết lập Khung Quy chế Liên thông (Đảng · Nhà nước · Sự nghiệp)
+            Bước 1: Thiết lập Hồ sơ cá nhân, Loại hình Hợp đồng & Quy chế Đơn vị
           </h1>
           <p className="text-sm text-slate-600 mt-0.5">
-            1 Nền tảng Liên thông — 3 Khung Quy chế: Dùng chung 1 bảng sản phẩm Mẫu 05 để xuất đồng thời Mẫu kiểm điểm Đảng và Phiếu đánh giá Công chức / Viên chức
+            Khai báo thông tin của bạn tại Phường Tân Khai, TP. Đồng Nai. Mọi thay đổi được tự động lưu trực tiếp trên máy tính này.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onNavigateForms}
-          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#7A1C24] rounded-lg hover:bg-[#61151C] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <span>Mở Mẫu {profile.templateType} & Phiếu liên thông</span>
-          <ArrowRight className="w-3.5 h-3.5" />
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => notifySaved()}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-emerald-900 bg-emerald-100 border border-emerald-300 rounded-lg hover:bg-emerald-200 transition-colors cursor-pointer"
+          >
+            <Save className="w-3.5 h-3.5" />
+            <span>Lưu cấu hình hồ sơ</span>
+          </button>
+          {onNavigateNextStep && (
+            <button
+              type="button"
+              onClick={() => {
+                notifySaved();
+                onNavigateNextStep();
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-[#7A1C24] rounded-lg hover:bg-[#61151C] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <span>Sang Bước 2: Nhập Văn bản Phân công & Chấm KPI</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Answer to Question 8: Where is data stored? (Using Microsoft Excel .XLS instead of .JSON) */}
+      <div className="p-3.5 rounded-xl bg-slate-900 text-slate-100 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 text-xs">
+        <div className="flex items-center gap-2.5">
+          <Shield className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span>
+            <strong>Dữ liệu của bạn lưu ở đâu?</strong> Toàn bộ hồ sơ, công việc và điểm số được{' '}
+            <strong className="text-amber-300">
+              lưu tự động trực tiếp vào bộ nhớ trình duyệt trên máy tính của bạn (LocalStorage)
+            </strong>{' '}
+            — không mất khi tắt máy. Bạn có thể xuất toàn bộ hồ sơ ra{' '}
+            <strong className="text-emerald-300">File Excel (.XLS)</strong> để mở xem trực tiếp bằng Microsoft Excel, gửi qua Zalo cho Văn thư tổng hợp hoặc nạp lại vào máy khác.
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {onExportBackupFile && (
+            <button
+              type="button"
+              data-testid="profile-export-excel-btn"
+              onClick={onExportBackupFile}
+              className="px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/50 text-emerald-200 font-bold whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Xuất Hồ sơ ra File Excel (.XLS)
+            </button>
+          )}
+          {onImportBackupFile && (
+            <label className="px-3 py-1.5 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/40 text-amber-200 font-bold whitespace-nowrap shrink-0 cursor-pointer">
+              <span>Mở Hồ sơ từ File Excel (.XLS)</span>
+              <input
+                type="file"
+                accept=".xls,.xlsx,.csv,.json"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  const reader = new FileReader();
+                  reader.onload = () => {
+                    onImportBackupFile(String(reader.result || ''));
+                  };
+                  reader.readAsText(file);
+                  e.target.value = '';
+                }}
+                className="hidden"
+              />
+            </label>
+          )}
+        </div>
       </div>
 
       {savedBanner && (
         <div
           data-testid="profile-saved-banner"
-          className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800 flex items-center gap-2"
+          className="p-4 rounded-xl bg-emerald-50 border-2 border-emerald-500 text-xs font-bold text-emerald-900 flex items-center justify-between gap-2 shadow-xs"
         >
-          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span>
-            Đã lưu hồ sơ cán bộ. Hệ thống đã đồng bộ Khung quy chế và bộ lọc Mẫu biểu sang{' '}
-            <strong>Mẫu {profile.templateType}</strong>{' '}
-            {profile.hasConcurrentRole ? '+ Mẫu 02C (Kiêm nhiệm)' : ''} + Mẫu 05{' '}
-            {activeGovernance === 'public_service_center'
-              ? '+ Phiếu ĐG Viên chức & NLĐ (Quy chế TT Dịch vụ tổng hợp)'
-              : ''}.
-          </span>
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+            <span>
+              ĐÃ LƯU & CẬP NHẬT HỒ SƠ THÀNH CÔNG (lúc {lastSavedTime || 'vừa xong'}): Họ tên{' '}
+              <strong>{profile.fullName}</strong> · Loại hình:{' '}
+              <strong>{profile.contractType || 'Hợp đồng lao động'}</strong> · Đơn vị:{' '}
+              <strong>{profile.agencyName}</strong> · Mẫu áp dụng:{' '}
+              <strong>Mẫu {profile.templateType}</strong>.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSavedBanner(false)}
+            className="text-emerald-700 hover:text-emerald-950 underline shrink-0 cursor-pointer"
+          >
+            Ẩn thông báo
+          </button>
         </div>
       )}
 
@@ -264,25 +367,35 @@ export const PersonalProfileTab: React.FC<PersonalProfileTabProps> = ({
                 htmlFor="prof-contract-type"
                 className="block text-xs font-semibold text-slate-700 mb-1"
               >
-                Loại hình Biên chế / Hợp đồng làm việc:
+                Loại hình Hợp đồng / Biên chế tại đơn vị:
               </label>
               <select
                 id="prof-contract-type"
-                value={profile.contractType || 'Biên chế công chức'}
-                onChange={(e) =>
-                  handleFieldChange(
-                    'contractType',
-                    e.target.value as UserProfile['contractType']
-                  )
-                }
-                className="w-full px-3 py-2 text-xs font-semibold bg-white border border-slate-300 rounded-lg"
+                data-testid="prof-contract-type-select"
+                value={profile.contractType || 'Hợp đồng lao động'}
+                onChange={(e) => {
+                  handleFieldChange('contractType', e.target.value);
+                  notifySaved(`✓ Đã cập nhật loại hình thành: "${e.target.value}"`);
+                }}
+                className="w-full px-3 py-2 text-xs font-bold bg-white border border-slate-300 rounded-lg text-[#7A1C24]"
               >
-                <option value="Biên chế công chức">Biên chế Cán bộ / Công chức</option>
+                <option value="Hợp đồng lao động">
+                  1. Hợp đồng lao động (HĐLĐ thông thường tại đơn vị / Trung tâm)
+                </option>
+                <option value="Hợp đồng lao động chuyên môn, nghiệp vụ">
+                  2. Hợp đồng lao động chuyên môn, nghiệp vụ
+                </option>
                 <option value="Hợp đồng làm việc Viên chức">
-                  Hợp đồng làm việc Viên chức (Đơn vị sự nghiệp)
+                  3. Hợp đồng làm việc Viên chức (Đơn vị sự nghiệp công lập)
+                </option>
+                <option value="Biên chế công chức">
+                  4. Biên chế Cán bộ / Công chức
                 </option>
                 <option value="Hợp đồng lao động (NĐ 111/2022)">
-                  Người lao động Hợp đồng (Nghị định 111/2022/NĐ-CP)
+                  5. Hợp đồng theo Nghị định 111/2022/NĐ-CP
+                </option>
+                <option value="Người hoạt động không chuyên trách">
+                  6. Người hoạt động không chuyên trách ở phường / khu phố
                 </option>
               </select>
             </div>
@@ -624,18 +737,34 @@ export const PersonalProfileTab: React.FC<PersonalProfileTabProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center justify-between pt-4 border-t border-slate-200">
-          <div className="flex items-center gap-2 text-xs text-slate-500">
-            <Shield className="w-4 h-4 text-emerald-700" />
-            <span>Dữ liệu hồ sơ cán bộ được mã hóa và phân quyền theo quy chế bảo mật nhà nước</span>
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-200">
+          <div className="flex items-center gap-2 text-xs text-emerald-800 font-semibold">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+            <span>
+              Tự động lưu tức thời vào bộ nhớ máy tính (LocalStorage). Bấm &quot;Lưu cấu hình hồ sơ&quot; để xác nhận cập nhật.
+            </span>
           </div>
-          <button
-            type="submit"
-            className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-[#7A1C24] rounded-lg hover:bg-[#61151C] transition-colors cursor-pointer"
-          >
-            <Save className="w-4 h-4" />
-            Lưu hồ sơ
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="submit"
+              data-testid="save-profile-submit-btn"
+              className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 transition-colors cursor-pointer"
+            >
+              <Save className="w-4 h-4" />
+              Lưu cấu hình hồ sơ
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                notifySaved();
+                onNavigateForms();
+              }}
+              className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-[#7A1C24] rounded-lg hover:bg-[#61151C] transition-colors cursor-pointer"
+            >
+              <span>Xem Mẫu {profile.templateType} của tôi</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
         </div>
       </form>
     </div>

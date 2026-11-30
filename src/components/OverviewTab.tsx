@@ -16,6 +16,7 @@ import {
   type UserProfile,
   type ClassificationLevel,
   type QuarterCode,
+  type RegulationVersionConfig,
 } from '../utils/kpiEngine';
 import { DEPARTMENT_PERFORMANCE_ANALYTICS } from '../data/mockKpiData';
 
@@ -33,6 +34,7 @@ export type NavTabId =
 
 interface OverviewTabProps {
   profile: UserProfile;
+  activeRegulation?: RegulationVersionConfig;
   totalScore: number;
   generalScore: number;
   kpiPillarScore: number;
@@ -61,6 +63,7 @@ interface OverviewTabProps {
 
 export const OverviewTab: React.FC<OverviewTabProps> = ({
   profile,
+  activeRegulation,
   totalScore,
   generalScore,
   kpiPillarScore,
@@ -76,6 +79,12 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
   onNavigate,
   onExportCsv,
 }) => {
+  const genMax = activeRegulation?.generalMaxScore ?? 30;
+  const kpiMax = activeRegulation?.kpiMaxScore ?? 70;
+  const evalYear = activeRegulation?.evaluationYear ?? 2026;
+  const partyReg = activeRegulation?.partyRegulationTitle || 'Quy định số 366-QĐ/TW';
+  const govReg = activeRegulation?.govRegulationTitle || 'Hướng dẫn số 02';
+
   const circleRadius = 52;
   const circleCircumference = 2 * Math.PI * circleRadius;
   const strokeDashoffset =
@@ -90,36 +99,29 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
   }[] = [
     {
       step: 1,
-      title: 'Hồ sơ',
-      desc: `Đã chọn Mẫu ${profile.templateType}`,
+      title: 'Bước 1. Hồ sơ & Quy chế',
+      desc: `${profile.contractType || 'Hợp đồng lao động'} · Mẫu ${profile.templateType}`,
       targetTab: 'profile',
       done: true,
     },
     {
       step: 2,
-      title: 'Thiết lập',
-      desc: 'Định mức vị trí việc làm',
-      targetTab: 'positions',
-      done: true,
-    },
-    {
-      step: 3,
-      title: 'Công việc',
-      desc: `${completedTasks}/${totalTasks} đầu việc KPI`,
+      title: 'Bước 2. Văn bản giao việc & KPI',
+      desc: `${completedTasks}/${totalTasks} đầu việc KPI (Mẫu 05)`,
       targetTab: 'tasks',
       done: completedTasks > 0,
     },
     {
-      step: 4,
-      title: 'Tự đánh giá',
-      desc: `${formatVnNumber(totalScore)}/100 điểm`,
+      step: 3,
+      title: 'Bước 3. Tự đánh giá & Kiểm điểm',
+      desc: `${formatVnNumber(totalScore)}/100 điểm (${genMax}/${kpiMax}đ)`,
       targetTab: 'self_eval',
       done: selfScoredTasks > 0,
     },
     {
-      step: 5,
-      title: 'Xuất mẫu biểu',
-      desc: `Mẫu ${profile.templateType}, Mẫu 05 & PDF`,
+      step: 4,
+      title: 'Bước 4. Xuất Mẫu biểu & In A4',
+      desc: `Mẫu ${profile.templateType}, Mẫu 05 & Phiếu ĐG`,
       targetTab: 'forms',
       done: totalScore >= 50,
     },
@@ -131,10 +133,10 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Tổng quan đánh giá KPI & Kiểm điểm cuối năm
+            Tổng quan đánh giá KPI & Kiểm điểm cuối năm {evalYear}
           </h1>
           <p className="text-sm text-slate-600 mt-0.5">
-            Theo Hướng dẫn 02 · Quy định 366-QĐ/TW · Công văn 2772 & Quy định 227 của Trung ương
+            Theo {govReg} · {partyReg} ({activeRegulation?.versionId || 'v2026.2'} · Tỷ trọng {genMax}/{kpiMax} điểm)
           </p>
         </div>
         <div className="flex items-center gap-2.5">
@@ -156,12 +158,12 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
         </div>
       </div>
 
-      {/* Hero Banner matching Video 1 */}
+      {/* Hero Banner */}
       <div className="relative overflow-hidden rounded-xl bg-gradient-to-r from-[#5D131A] via-[#7A1C24] to-[#8F242E] text-white p-6 sm:p-7 border border-[#4A0E14]">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
           <div className="space-y-3 max-w-2xl">
             <div className="inline-flex items-center gap-2 text-xs font-semibold tracking-wider text-amber-200">
-              <span>KIỂM ĐIỂM - QĐ 366 & HƯỚNG DẪN 02</span>
+              <span>KIỂM ĐIỂM NĂM {evalYear} ({partyReg})</span>
               <span aria-hidden="true">·</span>
               <span>ÁP DỤNG MẪU {profile.templateType} {profile.hasConcurrentRole ? '+ MẪU 02C' : ''}</span>
             </div>
@@ -198,7 +200,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                 Q4
               </div>
               <div className="text-xs font-mono text-amber-200 mt-0.5 tabular-nums">
-                Năm 2026
+                Năm {evalYear}
               </div>
             </div>
             <div className="bg-black/25 border border-white/15 rounded-xl px-5 py-4 text-center min-w-[155px]">
@@ -207,7 +209,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                 {formatVnNumber(kpiPercentage)}%
               </div>
               <div className="text-xs text-rose-100 mt-0.5">
-                Quy đổi: {formatVnNumber(kpiPillarScore)}/70đ
+                Quy đổi: {formatVnNumber(kpiPillarScore)}/{kpiMax}đ
               </div>
             </div>
           </div>
@@ -327,7 +329,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
           </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
           {workflowSteps.map((item, idx) => (
             <button
               key={item.step}
@@ -354,49 +356,49 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
         </div>
       </div>
 
-      {/* Pillar Score Analysis & Suggested Classification Gauge matching Video 1 */}
+      {/* Pillar Score Analysis & Suggested Classification Gauge */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left 2 Columns: Điểm theo trụ */}
         <div className="lg:col-span-2 bg-white rounded-xl p-6 border border-slate-200/90 flex flex-col justify-between">
           <div>
             <div className="text-xs font-semibold text-[#7A1C24]">PHÂN TÍCH KẾT QUẢ</div>
             <h3 className="text-base font-bold text-slate-900 mt-0.5">
-              Cấu trúc điểm theo 2 trụ cột (Quy định 366 & Hướng dẫn 02)
+              Cấu trúc điểm theo 2 trụ cột ({partyReg} & {govReg} — Tỷ trọng {genMax}/{kpiMax})
             </h3>
 
             <div className="mt-6 space-y-5">
-              {/* Pillar 1: General Criteria (Max 30) */}
+              {/* Pillar 1: General Criteria */}
               <div>
                 <div className="flex items-center justify-between text-sm mb-2">
                   <span className="font-semibold text-slate-800">
-                    I. Nhóm tiêu chí chung (Chính trị, đạo đức, tác phong, kỷ luật — tối đa 30)
+                    I. Nhóm tiêu chí chung (Chính trị, đạo đức, tác phong, kỷ luật — tối đa {genMax})
                   </span>
                   <span className="font-mono font-bold text-slate-900 tabular-nums">
-                    {formatVnNumber(generalScore)} / 30 điểm
+                    {formatVnNumber(generalScore)} / {genMax} điểm
                   </span>
                 </div>
                 <div className="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
                   <div
                     className="bg-[#7A1C24] h-full rounded-full transition-all duration-300"
-                    style={{ width: `${Math.min(100, (generalScore / 30) * 100)}%` }}
+                    style={{ width: `${Math.min(100, (generalScore / Math.max(1, genMax)) * 100)}%` }}
                   />
                 </div>
               </div>
 
-              {/* Pillar 2: Task Results KPI (Max 70) */}
+              {/* Pillar 2: Task Results KPI */}
               <div>
                 <div className="flex items-center justify-between text-sm mb-2">
                   <span className="font-semibold text-slate-800">
-                    II. Kết quả thực hiện nhiệm vụ — KPI (Quy đổi từ {formatVnNumber(kpiPercentage)}% — tối đa 70)
+                    II. Kết quả thực hiện nhiệm vụ — KPI (Quy đổi từ {formatVnNumber(kpiPercentage)}% — tối đa {kpiMax})
                   </span>
                   <span className="font-mono font-bold text-slate-900 tabular-nums">
-                    {formatVnNumber(kpiPillarScore)} / 70 điểm
+                    {formatVnNumber(kpiPillarScore)} / {kpiMax} điểm
                   </span>
                 </div>
                 <div className="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
                   <div
                     className="bg-amber-600 h-full rounded-full transition-all duration-300"
-                    style={{ width: `${Math.min(100, (kpiPillarScore / 70) * 100)}%` }}
+                    style={{ width: `${Math.min(100, (kpiPillarScore / Math.max(1, kpiMax)) * 100)}%` }}
                   />
                 </div>
               </div>
@@ -406,7 +408,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
           {/* 4 Criteria A/B/C/D mini breakdown from Video 2 */}
           <div className="mt-6 pt-5 border-t border-slate-200">
             <div className="text-xs font-semibold text-slate-500 mb-3">
-              CHI TIẾT 4 TIÊU CHÍ CHẤM ĐIỂM ĐẦU VIỆC (THEO HƯỚNG DẪN 02)
+              CHI TIẾT 4 TIÊU CHÍ CHẤM ĐIỂM ĐẦU VIỆC (THEO {govReg.toUpperCase()})
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="p-3 rounded-lg bg-slate-50 border border-slate-200/70">
@@ -501,7 +503,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                 BIỂU ĐỒ HIỆU SUẤT THEO THỜI GIAN THỰC
               </div>
               <h3 className="text-base font-bold text-slate-900 mt-0.5">
-                Diễn biến điểm KPI & Tổng điểm qua 4 Quý năm 2026
+                Diễn biến điểm KPI & Tổng điểm qua 4 Quý năm {evalYear}
               </h3>
             </div>
             <span className="text-xs text-slate-500 font-mono tabular-nums">Đơn vị: Điểm (0-100)</span>
@@ -536,7 +538,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
             <div className="grid grid-cols-4 gap-4 pt-3 text-center">
               {quarterSummaryList.map((q) => (
                 <div key={q.quarter}>
-                  <div className="text-xs font-bold text-slate-900">{q.quarter}/2026</div>
+                  <div className="text-xs font-bold text-slate-900">{q.quarter}/{evalYear}</div>
                   <div className="text-[11px] text-slate-500 truncate mt-0.5">
                     {q.classification.replace(' nhiệm vụ', '')}
                   </div>

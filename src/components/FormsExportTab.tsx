@@ -21,6 +21,7 @@ import {
   type CollectiveVoteRecord,
   type RemediationCommitmentItem,
   type AllowedFormTab,
+  type RegulationVersionConfig,
 } from '../utils/kpiEngine';
 
 interface FormsExportTabProps {
@@ -43,6 +44,7 @@ interface FormsExportTabProps {
   }[];
   yearAverageScore: number;
   onNavigateProfile: () => void;
+  activeRegulation?: RegulationVersionConfig;
 }
 
 export const FormsExportTab: React.FC<FormsExportTabProps> = ({
@@ -60,7 +62,17 @@ export const FormsExportTab: React.FC<FormsExportTabProps> = ({
   quarterSummaryList,
   yearAverageScore,
   onNavigateProfile,
+  activeRegulation,
 }) => {
+  const evalYear = activeRegulation?.evaluationYear ?? 2026;
+  const partyRegTitle =
+    activeRegulation?.partyRegulationTitle ?? 'Hướng dẫn 02 & Quy định 366-QĐ/TW';
+  const govRegTitle =
+    activeRegulation?.govRegulationTitle ?? 'Nghị định 90/2020/NĐ-CP & Công văn 2772';
+  const signLocationAndDate =
+    activeRegulation?.reportSignLocationAndDate ?? 'Tân Khai, ngày 26 tháng 12 năm 2026';
+  const genMax = activeRegulation?.generalMaxScore ?? 30;
+  const kpiMax = activeRegulation?.kpiMaxScore ?? 70;
   const allowedTabs = getAllowedFormsForProfile(profile);
   const [activeDocId, setActiveDocId] = useState<AllowedFormTab['id']>(
     initialDocId || profile.templateType
@@ -295,7 +307,8 @@ export const FormsExportTab: React.FC<FormsExportTabProps> = ({
             effectiveDocId === '02D') && (
             <div className="space-y-5">
               <div className="text-right font-bold text-xs">
-                Mẫu {effectiveDocId} (Hướng dẫn 02 & Quy định 366-QĐ/TW)
+                Mẫu {effectiveDocId} (
+                {effectiveDocId === '02D' ? govRegTitle : partyRegTitle})
               </div>
 
               {/* Header Quốc hiệu / Đảng hiệu */}
@@ -327,7 +340,7 @@ export const FormsExportTab: React.FC<FormsExportTabProps> = ({
                     <div className="font-bold uppercase underline">ĐẢNG CỘNG SẢN VIỆT NAM</div>
                   )}
                   <div className="italic text-xs mt-1.5">
-                    Tân Khai, ngày 26 tháng 12 năm 2026
+                    {signLocationAndDate}
                   </div>
                 </div>
               </div>
@@ -337,7 +350,7 @@ export const FormsExportTab: React.FC<FormsExportTabProps> = ({
                 <h2 className="text-base sm:text-lg font-bold uppercase">
                   BẢN KIỂM ĐIỂM, TỰ ĐÁNH GIÁ, XẾP LOẠI CỦA CÁ NHÂN
                 </h2>
-                <div className="font-bold">Năm 2026</div>
+                <div className="font-bold">Năm {evalYear}</div>
                 <div className="italic text-xs mt-0.5">
                   {effectiveDocId === '02A' &&
                     '(Cá nhân giữ chức vụ lãnh đạo, quản lý — Mẫu 02A)'}
@@ -396,8 +409,11 @@ export const FormsExportTab: React.FC<FormsExportTabProps> = ({
                     <strong>1. Về phẩm chất chính trị, đạo đức, lối sống; tinh thần đoàn kết, thống nhất trong nội bộ; ý thức tổ chức kỷ luật, trách nhiệm nêu gương, việc thực hiện những điều đảng viên/công chức không được làm; tác phong, lề lối làm việc:</strong>
                     <p className="mt-1">{selfReview.advantages}</p>
                     <p className="mt-1">
-                      Kết quả tự chấm nhóm tiêu chí chung theo Quy định 366-QĐ/TW đạt:{' '}
-                      <strong>{formatVnNumber(generalScore)} / 30,00 điểm</strong>.
+                      Kết quả tự chấm nhóm tiêu chí chung theo {partyRegTitle} đạt:{' '}
+                      <strong>
+                        {formatVnNumber(generalScore)} / {formatVnNumber(genMax)} điểm
+                      </strong>
+                      .
                     </p>
                   </div>
 
@@ -406,9 +422,12 @@ export const FormsExportTab: React.FC<FormsExportTabProps> = ({
                       2. Việc thực hiện nhiệm vụ, quyền hạn và kết quả thực hiện các chỉ tiêu, nhiệm vụ được giao trong năm (Tổng hợp KPI 4 Quý & Biểu thống kê Mẫu 05 kèm theo):
                     </strong>
                     <p className="mt-1">
-                      Trong năm 2026, đã hoàn thành <strong>{tasks.length}/{tasks.length}</strong> nhiệm vụ trọng tâm và thường xuyên được giao. Tỷ lệ hoàn thành chỉ tiêu KPI Quý IV đạt{' '}
+                      Trong năm {evalYear}, đã hoàn thành <strong>{tasks.length}/{tasks.length}</strong> nhiệm vụ trọng tâm và thường xuyên được giao. Tỷ lệ hoàn thành chỉ tiêu KPI Quý IV đạt{' '}
                       <strong>{formatVnNumber(kpiPercentage)}%</strong> (quy đổi đạt{' '}
-                      <strong>{formatVnNumber(kpiPillarScore)} / 70,00 điểm</strong>).
+                      <strong>
+                        {formatVnNumber(kpiPillarScore)} / {formatVnNumber(kpiMax)} điểm
+                      </strong>
+                      ).
                     </p>
 
                     {/* 4-Quarter Summary Embedded Table inside Form 02A/02B/02D */}
@@ -527,8 +546,8 @@ export const FormsExportTab: React.FC<FormsExportTabProps> = ({
                 <div>
                   1. Điểm tự đánh giá cuối năm:{' '}
                   <strong>{formatVnNumber(totalScore)} / 100 điểm</strong> (Trong đó: Tiêu chí chung:{' '}
-                  {formatVnNumber(generalScore)}/30 điểm; Kết quả thực hiện nhiệm vụ KPI:{' '}
-                  {formatVnNumber(kpiPillarScore)}/70 điểm).
+                  {formatVnNumber(generalScore)}/{genMax} điểm; Kết quả thực hiện nhiệm vụ KPI:{' '}
+                  {formatVnNumber(kpiPillarScore)}/{kpiMax} điểm).
                 </div>
                 <div>
                   2. Tự nhận mức xếp loại chất lượng:{' '}
@@ -660,7 +679,7 @@ export const FormsExportTab: React.FC<FormsExportTabProps> = ({
                       Tỷ lệ đạt: {formatVnNumber(kpiPercentage)}%
                     </td>
                     <td className="border border-slate-900 py-2 px-2 text-center font-mono" colSpan={2}>
-                      Quy đổi: {formatVnNumber(kpiPillarScore)} / 70,00 điểm
+                      Quy đổi: {formatVnNumber(kpiPillarScore)} / {formatVnNumber(kpiMax, 2)} điểm
                     </td>
                   </tr>
                 </tfoot>
@@ -687,7 +706,7 @@ export const FormsExportTab: React.FC<FormsExportTabProps> = ({
                 <h2 className="text-base sm:text-lg font-bold uppercase">
                   BẢN TỰ ĐÁNH GIÁ, CHẤM ĐIỂM VÀ XẾP LOẠI CỦA CÁ NHÂN
                 </h2>
-                <div className="font-bold">Quý IV, Năm 2026</div>
+                <div className="font-bold">Quý IV, Năm {evalYear}</div>
               </div>
 
               <div className="space-y-1 text-xs">
@@ -737,10 +756,10 @@ export const FormsExportTab: React.FC<FormsExportTabProps> = ({
                   <tr className="bg-slate-50 font-bold">
                     <td className="border border-slate-900 py-1.5 px-2 text-center">I</td>
                     <td className="border border-slate-900 py-1.5 px-2" colSpan={3}>
-                      NHÓM TIÊU CHÍ CHUNG (30 ĐIỂM - Theo Quy định số 366-QĐ/TW của Bộ Chính trị)
+                      NHÓM TIÊU CHÍ CHUNG ({genMax} ĐIỂM - Theo {partyRegTitle})
                     </td>
                     <td className="border border-slate-900 py-1.5 px-2 text-center font-mono">
-                      30,00
+                      {formatVnNumber(genMax, 2)}
                     </td>
                     <td className="border border-slate-900 py-1.5 px-2 text-center font-mono">
                       {formatVnNumber(generalScore)}
@@ -775,13 +794,13 @@ export const FormsExportTab: React.FC<FormsExportTabProps> = ({
                   <tr className="bg-slate-50 font-bold">
                     <td className="border border-slate-900 py-1.5 px-2 text-center">II</td>
                     <td className="border border-slate-900 py-1.5 px-2" colSpan={3}>
-                      NHÓM TIÊU CHÍ KẾT QUẢ THỰC HIỆN NHIỆM VỤ — KPI (70 ĐIỂM)
+                      NHÓM TIÊU CHÍ KẾT QUẢ THỰC HIỆN NHIỆM VỤ — KPI ({kpiMax} ĐIỂM)
                       <div className="font-normal text-[11px] mt-0.5">
                         Quy đổi từ Bảng tính KPI ({tasks.length} đầu việc · Tỷ lệ hoàn thành có trọng số đạt {formatVnNumber(kpiPercentage)}%)
                       </div>
                     </td>
                     <td className="border border-slate-900 py-1.5 px-2 text-center font-mono">
-                      70,00
+                      {formatVnNumber(kpiMax, 2)}
                     </td>
                     <td className="border border-slate-900 py-1.5 px-2 text-center font-mono">
                       {formatVnNumber(kpiPillarScore)}
@@ -820,7 +839,7 @@ export const FormsExportTab: React.FC<FormsExportTabProps> = ({
                 <h2 className="text-base sm:text-lg font-bold uppercase">
                   BẢN NHẬN XÉT, ĐÁNH GIÁ CÁN BỘ GIỮ CHỨC VỤ KIÊM NHIỆM
                 </h2>
-                <div className="font-bold">Năm 2026</div>
+                <div className="font-bold">Năm {evalYear}</div>
               </div>
 
               <div className="space-y-2 text-sm">
@@ -866,7 +885,7 @@ export const FormsExportTab: React.FC<FormsExportTabProps> = ({
                 <div>
                   <div className="font-bold uppercase underline">ĐẢNG CỘNG SẢN VIỆT NAM</div>
                   <div className="italic text-xs mt-1.5">
-                    Tân Khai, ngày 26 tháng 12 năm 2026
+                    {signLocationAndDate}
                   </div>
                 </div>
               </div>
@@ -876,7 +895,7 @@ export const FormsExportTab: React.FC<FormsExportTabProps> = ({
                   BẢN KIỂM ĐIỂM, TỰ ĐÁNH GIÁ, XẾP LOẠI CỦA TẬP THỂ LÃNH ĐẠO, QUẢN LÝ
                 </h2>
                 <div className="font-bold">
-                  Tập thể: {profile.department} — {profile.agencyName} (Năm 2026)
+                  Tập thể: {profile.department} — {profile.agencyName} (Năm {evalYear})
                 </div>
               </div>
 
@@ -1054,7 +1073,7 @@ export const FormsExportTab: React.FC<FormsExportTabProps> = ({
                   </div>
                   <div className="font-bold underline">Độc lập - Tự do - Hạnh phúc</div>
                   <div className="italic text-xs mt-1.5">
-                    Tân Khai, ngày 26 tháng 12 năm 2026
+                    {signLocationAndDate}
                   </div>
                 </div>
               </div>
@@ -1063,7 +1082,7 @@ export const FormsExportTab: React.FC<FormsExportTabProps> = ({
                 <h2 className="text-base sm:text-lg font-bold uppercase">
                   PHIẾU ĐÁNH GIÁ, XẾP LOẠI CHẤT LƯỢNG VIÊN CHỨC VÀ NGƯỜI LAO ĐỘNG
                 </h2>
-                <div className="font-bold">Năm 2026</div>
+                <div className="font-bold">Năm {evalYear}</div>
                 <div className="italic text-xs mt-0.5">
                   (Ban hành kèm theo Quy chế đánh giá Viên chức & NLĐ số{' '}
                   {profile.legalBasisDocNumber || 'QĐ-108/QĐ-TTDVTH'} của Trung tâm Dịch vụ tổng hợp — Đơn vị sự nghiệp công lập)
@@ -1144,18 +1163,18 @@ export const FormsExportTab: React.FC<FormsExportTabProps> = ({
                   <tbody>
                     <tr>
                       <td className="border border-slate-900 py-1.5 px-3 font-semibold">
-                        1. Điểm chấp hành kỷ luật, đạo đức nghề nghiệp & thái độ phục vụ nhân dân (Tối đa 30đ)
+                        1. Điểm chấp hành kỷ luật, đạo đức nghề nghiệp & thái độ phục vụ nhân dân (Tối đa {genMax}đ)
                       </td>
                       <td className="border border-slate-900 py-1.5 px-3 text-center font-mono font-bold w-36">
-                        {formatVnNumber(generalScore)} / 30,00
+                        {formatVnNumber(generalScore)} / {formatVnNumber(genMax, 2)}
                       </td>
                     </tr>
                     <tr>
                       <td className="border border-slate-900 py-1.5 px-3 font-semibold">
-                        2. Điểm kết quả cung ứng dịch vụ sự nghiệp công quy đổi từ Mẫu 05 (Tối đa 70đ)
+                        2. Điểm kết quả cung ứng dịch vụ sự nghiệp công quy đổi từ Mẫu 05 (Tối đa {kpiMax}đ)
                       </td>
                       <td className="border border-slate-900 py-1.5 px-3 text-center font-mono font-bold">
-                        {formatVnNumber(kpiPillarScore)} / 70,00
+                        {formatVnNumber(kpiPillarScore)} / {formatVnNumber(kpiMax, 2)}
                       </td>
                     </tr>
                     <tr>

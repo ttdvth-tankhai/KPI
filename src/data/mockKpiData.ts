@@ -12,6 +12,7 @@ import type {
   RemediationCommitmentItem,
   UserRole,
   LegalBasisDocument,
+  RegulationVersionConfig,
 } from '../utils/kpiEngine';
 
 export const INITIAL_USER_PROFILE: UserProfile = {
@@ -1207,4 +1208,74 @@ export const INITIAL_LEGAL_BASIS_DOCS: LegalBasisDocument[] = [
     ],
   },
 ];
+
+export const INITIAL_REGULATION_VERSIONS: RegulationVersionConfig[] = [
+  {
+    versionId: 'v2026.2',
+    evaluationYear: 2026,
+    versionName: 'Phiên bản Năm 2026 (Chuẩn Quy định 366-QĐ/TW & Hướng dẫn 02)',
+    effectiveDate: '2026-01-01',
+    status: 'active',
+    partyRegulationTitle: 'Hướng dẫn 02 & Quy định 366-QĐ/TW',
+    govRegulationTitle: 'Nghị định 90/2020/NĐ-CP & Công văn 2772',
+    publicServiceRegulationTitle: 'Quy chế đánh giá Viên chức & NLĐ (QĐ-108/QĐ-TTDVTH)',
+    localDirectiveNote:
+      'Áp dụng thống nhất tại Đảng ủy - UBND và các Đơn vị sự nghiệp công lập thuộc Phường Tân Khai, TP. Đồng Nai (30 điểm Tiêu chí chung + 70 điểm KPI).',
+    generalMaxScore: 30,
+    kpiMaxScore: 70,
+    thresholdExcellent: 90,
+    thresholdGood: 75,
+    thresholdCompleted: 50,
+    maxExcellenceQuotaPercent: 20,
+    enableSixLevelKph: true,
+    reportSignLocationAndDate: 'Tân Khai, ngày 26 tháng 12 năm 2026',
+    changelogSummary:
+      'Cấu trúc chuẩn 30/70 điểm; khống chế 20% Hoàn thành xuất sắc; hỗ trợ chấm 6 mức có KPH cho khối Sự nghiệp công lập.',
+  },
+  {
+    versionId: 'v2027.1',
+    evaluationYear: 2027,
+    versionName: 'Phiên bản Năm 2027 (Tăng tỷ trọng KPI định lượng 20/80 & Chuyển đổi số)',
+    effectiveDate: '2027-01-01',
+    status: 'draft',
+    partyRegulationTitle: 'Hướng dẫn mới Năm 2027 & Quy định Kiểm điểm Đổi mới',
+    govRegulationTitle: 'Quy định Đánh giá KPI Điện tử TP. Đồng Nai Năm 2027',
+    publicServiceRegulationTitle: 'Quy chế Tự chủ & Đánh giá Viên chức Năm 2027 (NĐ 60/2021)',
+    localDirectiveNote:
+      'Kịch bản cập nhật văn bản hướng dẫn năm 2027: Giảm điểm nhận xét định tính xuống 20 điểm, nâng điểm sản phẩm KPI định lượng lên 80 điểm.',
+    generalMaxScore: 20,
+    kpiMaxScore: 80,
+    thresholdExcellent: 90,
+    thresholdGood: 80,
+    thresholdCompleted: 50,
+    maxExcellenceQuotaPercent: 20,
+    enableSixLevelKph: true,
+    reportSignLocationAndDate: 'Tân Khai, ngày 25 tháng 12 năm 2027',
+    changelogSummary:
+      'Đổi tỷ trọng điểm từ 30/70 sang 20/80; nâng ngưỡng Hoàn thành tốt lên 80 điểm; cập nhật toàn bộ tiêu đề pháp lý Mẫu 02A/02B/02D sang Năm 2027.',
+  },
+  {
+    versionId: 'v2027-SNCL',
+    evaluationYear: 2027,
+    versionName: 'Phiên bản Năm 2027 — Chuyên biệt Đơn vị Sự nghiệp Tự chủ (25/75 · Trần 25%)',
+    effectiveDate: '2027-01-15',
+    status: 'draft',
+    partyRegulationTitle: 'Quy định Đánh giá Đảng viên Khối Sự nghiệp Năm 2027',
+    govRegulationTitle: 'Nghị định 90/2020/NĐ-CP & Nghị định 48/2023/NĐ-CP',
+    publicServiceRegulationTitle: 'Quy chế Chi tiêu nội bộ & Đánh giá KPI Sự nghiệp công Năm 2027',
+    localDirectiveNote:
+      'Dành cho Trường học, Trung tâm Dịch vụ tổng hợp, Y tế có thành tích tiêu biểu được cấp trên cho phép nâng trần Xuất sắc lên 25%.',
+    generalMaxScore: 25,
+    kpiMaxScore: 75,
+    thresholdExcellent: 90,
+    thresholdGood: 75,
+    thresholdCompleted: 50,
+    maxExcellenceQuotaPercent: 25,
+    enableSixLevelKph: true,
+    reportSignLocationAndDate: 'Tân Khai, ngày 25 tháng 12 năm 2027',
+    changelogSummary:
+      'Tỷ trọng 25 điểm đạo đức nghề nghiệp / 75 điểm định mức dịch vụ sự nghiệp công; trần Xuất sắc 25% cho đơn vị có thành tích nổi bật.',
+  },
+];
+
 

@@ -24,6 +24,7 @@ import {
   type QuarterCode,
   type RemediationCommitmentItem,
   type CriterionRatingLevel,
+  type RegulationVersionConfig,
 } from '../utils/kpiEngine';
 import { SELF_REVIEW_SUGGESTIONS } from '../data/mockKpiData';
 
@@ -55,6 +56,7 @@ interface SelfEvaluationTabProps {
   onProceedToForms: () => void;
   unscoredTasksCount?: number;
   onOpenSectorModal?: (tab: 'sector' | 'guide') => void;
+  activeRegulation?: RegulationVersionConfig;
 }
 
 const CLASSIFICATION_OPTIONS: ClassificationLevel[] = [
@@ -84,6 +86,7 @@ export const SelfEvaluationTab: React.FC<SelfEvaluationTabProps> = ({
   onProceedToForms,
   unscoredTasksCount = 0,
   onOpenSectorModal,
+  activeRegulation,
 }) => {
   const [showQuickQuarterInput, setShowQuickQuarterInput] = useState(true);
   const [savedNotice, setSavedNotice] = useState('');
@@ -95,8 +98,10 @@ export const SelfEvaluationTab: React.FC<SelfEvaluationTabProps> = ({
     'GC-1': true,
   });
 
+  const genMax = activeRegulation?.generalMaxScore ?? 30;
+  const kpiMax = activeRegulation?.kpiMaxScore ?? 70;
   const isPublicService = profile.governanceType === 'public_service_center';
-  const generalDetail = calculateGeneralCriteriaScore(generalCriteria, 30);
+  const generalDetail = calculateGeneralCriteriaScore(generalCriteria, genMax);
 
   const toggleCriterionGuide = (id: string) => {
     setOpenGuideIds((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -148,9 +153,9 @@ export const SelfEvaluationTab: React.FC<SelfEvaluationTabProps> = ({
       totalScore
     )}/100 điểm (Điểm tiêu chí chung: ${formatVnNumber(
       generalScore
-    )}/30 điểm; Điểm KPI thực hiện nhiệm vụ: ${formatVnNumber(
+    )}/${genMax} điểm; Điểm KPI thực hiện nhiệm vụ: ${formatVnNumber(
       kpiPillarScore
-    )}/70 điểm, tương ứng tỷ lệ hoàn thành ${formatVnNumber(
+    )}/${kpiMax} điểm, tương ứng tỷ lệ hoàn thành ${formatVnNumber(
       q4AutoKpiPercent
     )}%). Điểm trung bình cả năm 4 quý đạt ${formatVnNumber(
       yearSummary.averageScore
@@ -255,15 +260,23 @@ export const SelfEvaluationTab: React.FC<SelfEvaluationTabProps> = ({
           </span>
           <div className="font-mono font-bold flex flex-wrap items-center gap-2">
             <span>
-              Tự đánh giá: <strong className="text-amber-300">A = {formatVnNumber(generalScore)}/30</strong>
+              Tự đánh giá:{' '}
+              <strong className="text-amber-300">
+                A = {formatVnNumber(generalScore)}/{genMax}
+              </strong>
             </span>
             <span className="text-slate-400">·</span>
             <span>
-              <strong className="text-emerald-300">B = {formatVnNumber(kpiPillarScore)}/70</strong>
+              <strong className="text-emerald-300">
+                B = {formatVnNumber(kpiPillarScore)}/{kpiMax}
+              </strong>
             </span>
             <span className="text-slate-400">·</span>
             <span className="text-sm">
-              Tổng = <strong className="text-white underline decoration-amber-400">{formatVnNumber(totalScore)}/100</strong>
+              Tổng ={' '}
+              <strong className="text-white underline decoration-amber-400">
+                {formatVnNumber(totalScore)}/100
+              </strong>
             </span>
           </div>
           {generalDetail.kphCount > 0 && (
@@ -271,7 +284,7 @@ export const SelfEvaluationTab: React.FC<SelfEvaluationTabProps> = ({
               data-testid="kph-normalized-badge"
               className="px-2 py-0.5 rounded bg-amber-400/20 border border-amber-300/40 text-amber-200 text-[11px] font-semibold"
             >
-              Đã loại {generalDetail.kphCount} tiêu chí KPH khỏi mẫu số ({formatVnNumber(generalDetail.rawSelfTotal)}/{formatVnNumber(generalDetail.activeMaxTotal)} → Tự quy về thang 30)
+              Đã loại {generalDetail.kphCount} tiêu chí KPH khỏi mẫu số ({formatVnNumber(generalDetail.rawSelfTotal)}/{formatVnNumber(generalDetail.activeMaxTotal)} → Tự quy về thang {genMax})
             </span>
           )}
         </div>
@@ -502,7 +515,7 @@ export const SelfEvaluationTab: React.FC<SelfEvaluationTabProps> = ({
                   data-testid="general-criteria-score"
                   className="text-base font-extrabold text-[#7A1C24] tabular-nums"
                 >
-                  {formatVnNumber(generalScore)} / 30,00
+                  {formatVnNumber(generalScore)} / {formatVnNumber(genMax, 2)}
                 </span>
               </div>
             </div>
@@ -869,7 +882,7 @@ export const SelfEvaluationTab: React.FC<SelfEvaluationTabProps> = ({
                   {formatVnNumber(totalScore)} / 100
                 </div>
                 <div className="text-[11px] text-slate-500 font-mono tabular-nums">
-                  KPI: {formatVnNumber(kpiPillarScore)}/70 · Chung: {formatVnNumber(generalScore)}/30
+                  KPI: {formatVnNumber(kpiPillarScore)}/{kpiMax} · Chung: {formatVnNumber(generalScore)}/{genMax}
                 </div>
               </div>
             </div>

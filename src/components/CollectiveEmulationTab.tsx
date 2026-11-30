@@ -9,6 +9,9 @@ import {
   FileText,
   Printer,
   ThumbsUp,
+  Upload,
+  Download,
+  UserPlus,
 } from 'lucide-react';
 import {
   calculateExcellenceQuota,
@@ -25,6 +28,9 @@ interface CollectiveEmulationTabProps {
   collectiveVotes: CollectiveVoteRecord[];
   onUpdateVoteRecord: (updated: CollectiveVoteRecord) => void;
   onOpenFormPreview: (docId: 'mau01' | 'minutes') => void;
+  onSyncMyProfileToUnit?: () => void;
+  onMergeExcelFiles?: (fileContents: string[]) => void;
+  onExportUnitSummaryExcel?: () => void;
 }
 
 export const CollectiveEmulationTab: React.FC<CollectiveEmulationTabProps> = ({
@@ -34,6 +40,9 @@ export const CollectiveEmulationTab: React.FC<CollectiveEmulationTabProps> = ({
   collectiveVotes,
   onUpdateVoteRecord,
   onOpenFormPreview,
+  onSyncMyProfileToUnit,
+  onMergeExcelFiles,
+  onExportUnitSummaryExcel,
 }) => {
   const [quotaCapPercent, setQuotaCapPercent] = useState<20 | 25>(20);
   const [activeSubTab, setActiveSubTab] = useState<'quota' | 'voting' | 'emulation'>('quota');
@@ -110,16 +119,32 @@ export const CollectiveEmulationTab: React.FC<CollectiveEmulationTabProps> = ({
     );
   };
 
+  const handleMultipleExcelUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0 || !onMergeExcelFiles) return;
+    const contents: string[] = [];
+    for (let i = 0; i < fileList.length; i++) {
+      const f = fileList[i];
+      const text = await f.text();
+      contents.push(text);
+    }
+    onMergeExcelFiles(contents);
+    showNotice(
+      `✓ Đã đọc và gộp ${contents.length} File Excel (.XLS) của các cá nhân vào Bảng tổng hợp đơn vị!`
+    );
+    e.target.value = '';
+  };
+
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Họp Chi bộ, Kiểm soát Tỷ lệ 20% Xuất sắc & Xét Thi đua - Khen thưởng
+            Tổng hợp Đơn vị, Kiểm soát Tỷ lệ 20% Xuất sắc & Họp Xét Thi đua
           </h1>
           <p className="text-sm text-slate-600 mt-0.5">
-            Thực hiện Quy định 366-QĐ/TW về khống chế tỷ lệ Xuất sắc ≤ 20%, bỏ phiếu tín nhiệm tập thể và xét danh hiệu Chiến sĩ thi đua cơ sở
+            Gộp nhanh các File Excel (.XLS) của từng cá nhân trong đơn vị, tự động kiểm soát tỷ lệ Xuất sắc ≤ 20% và xuất Bảng tổng hợp Excel
           </p>
         </div>
 
@@ -148,6 +173,72 @@ export const CollectiveEmulationTab: React.FC<CollectiveEmulationTabProps> = ({
             <Printer className="w-3.5 h-3.5" />
             In Tờ trình Thi đua - Khen thưởng
           </button>
+        </div>
+      </div>
+
+      {/* NEW: Practical Multi-File Excel (.XLS) Unit Merger Card (No Login / Digital Signature needed) */}
+      <div
+        data-testid="unit-excel-merger-card"
+        className="bg-emerald-950 text-emerald-50 rounded-xl p-5 border border-emerald-800 space-y-3"
+      >
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div className="space-y-1 max-w-3xl">
+            <div className="text-[11px] font-extrabold text-amber-300 uppercase tracking-wide">
+              TIỆN ÍCH DÀNH CHO VĂN THƯ TỔNG HỢP / TỔ TRƯỞNG (KHÔNG CẦN TÀI KHOẢN ĐĂNG NHẬP HAY CHỮ KÝ SỐ)
+            </div>
+            <h2 className="text-base font-bold text-white">
+              Gộp nhiều File Excel Hồ sơ (.XLS) của anh chị em gửi qua Zalo thành Bảng Tổng hợp Toàn Đơn vị
+            </h2>
+            <p className="text-xs text-emerald-200/90 leading-relaxed">
+              Mỗi cá nhân sau khi tự chấm xong chỉ cần bấm <strong>&ldquo;Lưu Hồ sơ ra File Excel (.XLS)&rdquo;</strong> trên thanh trên cùng rồi gửi file Excel đó qua Zalo cho Văn thư/Tổ trưởng. Người tổng hợp bấm nút bên phải để chọn một lúc nhiều file Excel của anh chị em và xuất ra Bảng Tổng hợp Xếp loại toàn cơ quan.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {onSyncMyProfileToUnit && (
+              <button
+                type="button"
+                data-testid="sync-my-profile-to-unit-btn"
+                onClick={() => {
+                  onSyncMyProfileToUnit();
+                  showNotice(
+                    '✓ Đã đưa Hồ sơ & điểm KPI hiện tại của bạn vào Bảng tổng hợp đơn vị!'
+                  );
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-emerald-950 bg-amber-300 hover:bg-amber-200 rounded-lg transition-colors cursor-pointer"
+              >
+                <UserPlus className="w-3.5 h-3.5" />
+                <span>1. Đưa Hồ sơ của tôi vào Bảng</span>
+              </button>
+            )}
+            {onMergeExcelFiles && (
+              <label
+                data-testid="merge-multiple-excel-label"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-600 border border-emerald-500 rounded-lg transition-colors cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>2. Gộp nhiều File Excel (.XLS) cá nhân</span>
+                <input
+                  type="file"
+                  multiple
+                  accept=".xls,.xlsx,.csv,.json"
+                  onChange={handleMultipleExcelUpload}
+                  className="hidden"
+                />
+              </label>
+            )}
+            {onExportUnitSummaryExcel && (
+              <button
+                type="button"
+                data-testid="export-unit-summary-excel-btn"
+                onClick={onExportUnitSummaryExcel}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-emerald-950 bg-white hover:bg-emerald-50 rounded-lg transition-colors cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 text-emerald-800" />
+                <span>3. Xuất Bảng Tổng hợp Đơn vị (.XLS)</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
 

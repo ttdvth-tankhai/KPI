@@ -11,6 +11,9 @@ import {
   evaluateEmulationTitles,
   formatVnNumber,
   exportTasksToCsvString,
+  exportFullProfileToExcelXls,
+  parseImportedExcelOrCsvFile,
+  rolloverTasksToNewPeriod,
   extractAdministrativeDocumentOcr,
   calculatePublicServiceEvaluation,
   type KpiTask,
@@ -355,5 +358,139 @@ test('calculateGeneralCriteriaScore normalizes denominator to 30 when KPH (Khôn
   assert.equal(pubEval.effectiveClassification, 'Hoàn thành xuất sắc nhiệm vụ');
   assert.equal(pubEval.bonusCoefficient, 1.5);
 });
+
+test('extractAdministrativeDocumentOcr parses multi-line user assignment text into individual tasks and calculateGeneralCriteriaScore scales dynamically to 20/80 versions', () => {
+  const multiLineParsed = extractAdministrativeDocumentOcr(
+    'QD-99_Phan_cong_nhiem_vu_2026.pdf',
+    `1. Trực tiếp phụ trách công tác truyền thanh, vận hành bản tin phát thanh hàng ngày tại phường Tân Khai
+2. Tham mưu xây dựng báo cáo tổng hợp định kỳ hàng tháng và kế hoạch hoạt động quý của Trung tâm
+3. Phối hợp kiểm tra, bảo dưỡng trang thiết bị kỹ thuật nhà văn hóa và hỗ trợ tuyên truyền cổ động trực quan`
+  );
+  assert.equal(multiLineParsed.extractedTasks.length, 3);
+  assert.ok(multiLineParsed.extractedTasks[0].taskTitle.includes('truyền thanh'));
+  assert.equal(multiLineParsed.extractedTasks[1].unitName, 'Báo cáo');
+
+  // Dynamic 20/80 regulation version scaling test (30 raw max criteria scaled to 20 max pillar)
+  const criteria30: GeneralCriterion[] = [
+    {
+      id: 'g1',
+      code: '1.1',
+      group: 'I. Chính trị, tư tưởng',
+      title: 'Tiêu chí 1',
+      maxScore: 15,
+      selfScore: 15,
+      appraisedScore: 15,
+      passed: true,
+      ratingLevel: 1,
+      note: '',
+    },
+    {
+      id: 'g2',
+      code: '1.2',
+      group: 'II. Đạo đức, lối sống',
+      title: 'Tiêu chí 2',
+      maxScore: 15,
+      selfScore: 12,
+      appraisedScore: 12,
+      passed: true,
+      ratingLevel: 0.75,
+      note: '',
+    },
+  ];
+  const scaled20 = calculateGeneralCriteriaScore(criteria30, 20);
+  // 27 / 30 * 20 = 18.0
+  assert.equal(scaled20.selfTotal, 18);
+});
+
+test('exportFullProfileToExcelXls, parseImportedExcelOrCsvFile, and rolloverTasksToNewPeriod handle Excel (.xls) round-trip and period rollover cleanly', () => {
+  const sampleTasks: KpiTask[] = [
+    {
+      id: 'CV-01',
+      title: 'Phụ trách vận hành hệ thống truyền thanh cơ sở phường Tân Khai',
+      category: 'Nhiệm vụ trọng tâm',
+      productName: 'Bản tin phát thanh hàng ngày',
+      unitName: 'Bản tin',
+      quarter: 'Q4',
+      assignedQty: 12,
+      completedQty: 12,
+      weight: 1.5,
+      dueDate: '2026-12-25',
+      completedDate: '2026-12-22',
+      status: 'completed',
+      criteriaA: 1.0,
+      criteriaB: 0.75,
+      criteriaC: 1.0,
+      criteriaD: 1.0,
+      evidenceDoc: 'BC-108/TTDVTH',
+      selfScored: true,
+      legalBasisDocNumber: 'QĐ-108/QĐ-TTDVTH',
+    },
+  ];
+
+  const xlsOutput = exportFullProfileToExcelXls({
+    exportedAt: '2026-12-26T10:00:00Z',
+    systemVersion: 'e-KPI TÂN KHAI (v2026.2)',
+    evaluationYear: 2026,
+    profile: {
+      fullName: 'Nguyễn Minh An',
+      employeeCode: 'CB-TK-01',
+      dob: '1988-05-12',
+      partyBranch: 'Chi bộ 1',
+      partyCommittee: 'Đảng ủy Phường Tân Khai',
+      partyRole: 'Đảng viên',
+      govRole: 'Viên chức Truyền thanh',
+      unionRole: 'Đoàn viên',
+      department: 'Tổ Truyền thanh - Văn hóa',
+      agencyName: 'Trung tâm Dịch vụ tổng hợp Phường Tân Khai',
+      templateType: '02B',
+      hasConcurrentRole: false,
+      concurrentRole: '',
+      jobPositionId: 'POS-01',
+      email: 'an.nm@tankhai.gov.vn',
+      phone: '0909123456',
+      governanceType: 'public_service_center',
+      contractType: 'Hợp đồng lao động',
+    },
+    tasks: sampleTasks,
+    generalCriteria: [],
+    quarterRecords: [],
+    selfReview: {
+      advantages: 'Tốt',
+      limitations: 'Không',
+      remediationResults: 'Đạt',
+      futureDirections: 'Phát huy',
+      concurrentReview: '',
+      classificationReason: 'Đạt 91đ',
+      hasBreakthroughProduct: true,
+      noDisciplinaryViolation: true,
+      proposedLevel: 'Hoàn thành xuất sắc nhiệm vụ',
+    },
+    generalScore: 27,
+    kpiPillarScore: 65.63,
+    kpiPercentage: 93.75,
+    totalScore: 92.63,
+    generalMaxScore: 30,
+    kpiMaxScore: 70,
+  });
+
+  assert.ok(xlsOutput.includes('xmlns:x="urn:schemas-microsoft-com:office:excel"'));
+  assert.ok(xlsOutput.includes('Hợp đồng lao động'));
+
+  // Round-trip parse from .xls
+  const reimported = parseImportedExcelOrCsvFile(xlsOutput);
+  assert.ok(reimported.fullPayload);
+  assert.equal(reimported.fullPayload?.profile.fullName, 'Nguyễn Minh An');
+  assert.equal(reimported.tasks.length, 1);
+  assert.equal(reimported.tasks[0].unitName, 'Bản tin');
+
+  // Period rollover to Q1/2027
+  const rolled = rolloverTasksToNewPeriod(sampleTasks, 'Q1', 2027);
+  assert.equal(rolled.length, 1);
+  assert.equal(rolled[0].quarter, 'Q1');
+  assert.equal(rolled[0].dueDate, '2027-03-25');
+  assert.equal(rolled[0].criteriaB, 1.0);
+});
+
+
 
 

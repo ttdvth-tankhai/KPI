@@ -28,17 +28,23 @@ import {
   type DigitalEvidenceFile,
   type LegalBasisDocument,
   type UnitGovernanceType,
+  type RegulationVersionConfig,
 } from '../utils/kpiEngine';
 
 interface PersonalTasksTabProps {
   tasks: KpiTask[];
+  activeRegulation?: RegulationVersionConfig;
   onAddTask: (task: KpiTask) => void;
   onUpdateTask: (task: KpiTask) => void;
   onDeleteTask: (taskId: string) => void;
+  onClearAllTasks?: () => void;
   onExportCsv: () => void;
   onImportNormTasks: () => void;
+  onImportTasksFromFile?: (fileText: string) => void;
+  onRolloverTasksToPeriod?: (targetQuarter: QuarterCode, targetYear: number) => void;
   legalBasisDocs?: LegalBasisDocument[];
   onAddLegalBasisDoc?: (doc: LegalBasisDocument) => void;
+  onNavigateNextStep?: () => void;
 }
 
 const CRITERIA_OPTIONS = [
@@ -62,15 +68,25 @@ const GOVERNANCE_LABELS: Record<UnitGovernanceType, string> = {
 
 export const PersonalTasksTab: React.FC<PersonalTasksTabProps> = ({
   tasks,
+  activeRegulation,
   onAddTask,
   onUpdateTask,
   onDeleteTask,
+  onClearAllTasks,
   onExportCsv,
   onImportNormTasks,
+  onImportTasksFromFile,
+  onRolloverTasksToPeriod,
   legalBasisDocs = [],
   onAddLegalBasisDoc,
+  onNavigateNextStep,
 }) => {
+  const kpiMax = activeRegulation?.kpiMaxScore ?? 70;
   const [quarterFilter, setQuarterFilter] = useState<'ALL' | QuarterCode>('ALL');
+  const [rolloverQuarter, setRolloverQuarter] = useState<QuarterCode>('Q1');
+  const [rolloverYear, setRolloverYear] = useState<number>(
+    (activeRegulation?.evaluationYear ?? 2026) + 1
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<KpiTask | null>(null);
@@ -130,7 +146,7 @@ export const PersonalTasksTab: React.FC<PersonalTasksTabProps> = ({
     (doc) => governanceFilter === 'ALL' || doc.governanceScope === governanceFilter
   );
 
-  const kpiSummary = calculateWeightedQuarterKpi(filteredTasks, 70);
+  const kpiSummary = calculateWeightedQuarterKpi(filteredTasks, kpiMax);
 
   const openAddModal = () => {
     setEditingTask(null);
@@ -263,21 +279,39 @@ export const PersonalTasksTab: React.FC<PersonalTasksTabProps> = ({
     onAddLegalBasisDoc(newDoc);
     setOcrCustomHint('');
     setOcrScanStatus(
-      `Đã quét OCR thành công tệp "${fileNameInput}" (Độ tin cậy ${formatVnNumber(ocr.confidence, 1)}%) → Bóc tách Số hiệu: ${ocr.docNumber} (${GOVERNANCE_LABELS[finalScope]}).`
+      `✓ Đã phân tích văn bản "${newDoc.docNumber}" (${fileNameInput}) → Bóc tách được ${ocr.extractedTasks.length} nhiệm vụ cụ thể. Bấm "Đưa vào Bảng chấm điểm KPI" trên thẻ văn bản bên dưới để chấm điểm!`
     );
-    setTimeout(() => setOcrScanStatus(''), 5500);
+    setTimeout(() => setOcrScanStatus(''), 6500);
   };
 
   const handleLegalBasisFileInput = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const kb = Math.max(120, Math.round(file.size / 1024));
-    handleUploadLegalBasisOcr(
-      file.name,
-      `${kb} KB`,
-      ocrCustomHint,
-      selectedGovernanceForUpload
-    );
+    const kb = Math.max(12, Math.round(file.size / 1024));
+    if (
+      file.type.startsWith('text/') ||
+      /\.(txt|csv|md|json|html)$/i.test(file.name)
+    ) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const textContent =
+          typeof reader.result === 'string' ? reader.result : '';
+        handleUploadLegalBasisOcr(
+          file.name,
+          `${kb} KB`,
+          `${ocrCustomHint}\n${textContent}`.trim(),
+          selectedGovernanceForUpload
+        );
+      };
+      reader.readAsText(file);
+    } else {
+      handleUploadLegalBasisOcr(
+        file.name,
+        `${kb} KB`,
+        ocrCustomHint,
+        selectedGovernanceForUpload
+      );
+    }
   };
 
   // Convert extracted clauses from an uploaded Assignment Decision / Public Service Regulation directly into KPI Tasks
@@ -397,48 +431,90 @@ export const PersonalTasksTab: React.FC<PersonalTasksTabProps> = ({
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div>
+          <div className="text-xs font-extrabold text-[#7A1C24] uppercase tracking-wide">
+            BƯỚC 2 / 4 TRONG QUY TRÌNH ĐÁNH GIÁ
+          </div>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Công việc cá nhân, Trích xuất OCR & Căn cứ Phân công Nhiệm vụ
+            Bước 2: Văn bản Căn cứ Phân công Nhiệm vụ & Bảng Chấm điểm KPI (Mẫu 05)
           </h1>
           <p className="text-sm text-slate-600 mt-0.5">
-            Tải lên Quyết định phân công (Đảng / Nhà nước) hoặc Quy chế đánh giá riêng (Đơn vị sự nghiệp công lập), tự động bóc tách văn bản bằng OCR và chấm KPI Mẫu 05
+            Dán hoặc tải nội dung Quyết định phân công nhiệm vụ / Hợp đồng lao động để phần mềm tách thành từng đầu việc cụ thể và tự chấm điểm trên 4 tiêu chí A·B·C·D
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setShowLegalBasisPanel(!showLegalBasisPanel)}
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-[#7A1C24] bg-rose-50 border border-rose-200 rounded-lg hover:bg-rose-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#7A1C24] bg-rose-50 border border-rose-200 rounded-lg hover:bg-rose-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <ScanText className="w-3.5 h-3.5" />
             {showLegalBasisPanel
-              ? 'Ẩn Kho QĐ Phân công & OCR'
-              : 'Mở Kho QĐ Phân công & Quét OCR'}
-          </button>
-          <button
-            type="button"
-            onClick={onImportNormTasks}
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Upload className="w-3.5 h-3.5" />
-            Nạp từ Định mức vị trí
-          </button>
-          <button
-            type="button"
-            onClick={onExportCsv}
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            Xuất Excel / CSV
+              ? 'Thu gọn khung Văn bản phân công'
+              : 'Mở khung Văn bản phân công'}
           </button>
           <button
             type="button"
             onClick={openAddModal}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#7A1C24] rounded-lg hover:bg-[#61151C] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-slate-800 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5" />
-            Thêm mới công việc
+            <Plus className="w-3.5 h-3.5 text-[#7A1C24]" />
+            + Thêm 1 đầu việc lẻ
           </button>
+          {onImportTasksFromFile && (
+            <label
+              data-testid="import-excel-tasks-label"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-emerald-900 bg-emerald-50 border border-emerald-300 rounded-lg hover:bg-emerald-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              title="Nạp danh sách công việc trực tiếp từ File Excel (.XLS hoặc .CSV)"
+            >
+              <Upload className="w-3.5 h-3.5 text-emerald-700" />
+              <span>Nhập việc từ File Excel (.XLS / .CSV)</span>
+              <input
+                type="file"
+                accept=".xls,.xlsx,.csv,.txt"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  const reader = new FileReader();
+                  reader.onload = () => {
+                    onImportTasksFromFile(String(reader.result || ''));
+                  };
+                  reader.readAsText(file);
+                  e.target.value = '';
+                }}
+                className="hidden"
+              />
+            </label>
+          )}
+          <button
+            type="button"
+            data-testid="export-excel-tasks-btn"
+            onClick={onExportCsv}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            title="Xuất bảng công việc KPI ra File Excel (.XLS)"
+          >
+            <Download className="w-3.5 h-3.5 text-emerald-700" />
+            <span>Xuất Bảng KPI ra Excel (.XLS)</span>
+          </button>
+          {onClearAllTasks && tasks.length > 0 && (
+            <button
+              type="button"
+              onClick={onClearAllTasks}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-rose-700 bg-white border border-rose-200 rounded-lg hover:bg-rose-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              title="Xóa danh sách hiện tại để nhập mới từ đầu"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Xóa trắng bảng việc
+            </button>
+          )}
+          {onNavigateNextStep && (
+            <button
+              type="button"
+              onClick={onNavigateNextStep}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#7A1C24] rounded-lg hover:bg-[#61151C] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <span>Sang Bước 3: Tự đánh giá & Kiểm điểm →</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -500,81 +576,106 @@ export const PersonalTasksTab: React.FC<PersonalTasksTabProps> = ({
             </div>
           )}
 
-          {/* Upload & OCR Extraction Bar */}
-          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/90 grid grid-cols-1 lg:grid-cols-12 gap-3 items-center text-xs">
-            <div className="lg:col-span-3">
-              <label
-                htmlFor="ocr-governance-select"
-                className="block font-semibold text-slate-700 mb-1"
-              >
-                Khối cơ quan / Quy chế áp dụng:
-              </label>
-              <select
-                id="ocr-governance-select"
-                value={selectedGovernanceForUpload}
-                onChange={(e) =>
-                  setSelectedGovernanceForUpload(e.target.value as UnitGovernanceType)
-                }
-                className="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-lg font-semibold text-[#7A1C24]"
-              >
-                <option value="public_service_center">
-                  Đơn vị Sự nghiệp — Trung tâm Dịch vụ tổng hợp (Quy chế riêng)
-                </option>
-                <option value="party_org">
-                  Khối Đảng - Đoàn thể (QĐ phân công theo QĐ 366-QĐ/TW)
-                </option>
-                <option value="state_admin">
-                  Cơ quan Hành chính Nhà nước (QĐ phân công công chức)
-                </option>
-              </select>
+          {/* Real-world Explanation: How the software knows what to score from the assignment document */}
+          <div className="p-3.5 rounded-xl bg-amber-50/80 border border-amber-200 text-xs text-slate-800 space-y-1.5">
+            <div className="font-bold text-[#7A1C24]">
+              Cơ chế Phần mềm đọc Văn bản phân công / Hợp đồng lao động và chấm điểm như thế nào?
             </div>
-
-            <div className="lg:col-span-4">
-              <label
-                htmlFor="ocr-hint-input"
-                className="block font-semibold text-slate-700 mb-1"
-              >
-                Nội dung / Số hiệu văn bản scan (hoặc để OCR tự đọc từ file):
-              </label>
-              <input
-                id="ocr-hint-input"
-                type="text"
-                value={ocrCustomHint}
-                onChange={(e) => setOcrCustomHint(e.target.value)}
-                placeholder="VD: Số: QĐ-125/QĐ-TTDVTH ngày 20/12/2026 Quy chế đánh giá viên chức..."
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg"
-              />
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-[11.5px]">
+              <div className="p-2.5 rounded-lg bg-white border border-amber-200/80">
+                <strong>1. Bóc tách từng gạch đầu dòng nhiệm vụ:</strong> Khi bạn dán nội dung Quyết định phân công hoặc Hợp đồng lao động vào ô bên dưới (mỗi dòng 1 việc), phần mềm sẽ tự tách từng dòng thành 1 đầu việc KPI kèm loại sản phẩm đầu ra và hệ số độ khó (1,0 · 1,5 · 2,0).
+              </div>
+              <div className="p-2.5 rounded-lg bg-white border border-amber-200/80">
+                <strong>2. Chấm đối chiếu 4 tiêu chí A·B·C·D:</strong> Dựa trên đầu việc đã tách, bạn đối chiếu thực tế: <strong>A (Số lượng)</strong> đạt đủ định mức giao = 1,00; <strong>B (Chất lượng)</strong> đạt chuẩn không phải sửa lại = 1,00; <strong>C (Tiến độ)</strong> hoàn thành trước/đúng hạn = 1,00; <strong>D (Phối hợp)</strong> tốt = 1,00.
+              </div>
+              <div className="p-2.5 rounded-lg bg-white border border-amber-200/80">
+                <strong>3. Tự quy đổi ra 70 điểm KPI & Mẫu 05:</strong> Phần mềm tự nhân điểm trung bình 4 tiêu chí với hệ số công việc, tính ra <strong>Tỷ lệ hoàn thành KPI (%)</strong>, quy đổi sang thang <strong>70 điểm</strong> và điền thẳng vào <strong>Biểu thống kê sản phẩm Mẫu 05</strong>.
+              </div>
             </div>
+          </div>
 
-            <div className="lg:col-span-5 flex flex-wrap items-center justify-end gap-2 pt-4 lg:pt-5">
-              <label className="inline-flex items-center gap-1.5 px-3.5 py-2 font-bold text-white bg-[#7A1C24] rounded-lg hover:bg-[#61151C] transition-colors whitespace-nowrap shrink-0 cursor-pointer">
-                <ScanText className="w-3.5 h-3.5" />
-                <span>Tải ảnh/PDF & Quét OCR tự động</span>
-                <input
-                  type="file"
-                  accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
-                  onChange={handleLegalBasisFileInput}
-                  className="hidden"
+          {/* Upload & Multi-line Task Extraction Bar */}
+          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/90 space-y-3 text-xs">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+              <div className="lg:col-span-3">
+                <label
+                  htmlFor="ocr-governance-select"
+                  className="block font-semibold text-slate-700 mb-1"
+                >
+                  1. Khối cơ quan / Loại văn bản căn cứ:
+                </label>
+                <select
+                  id="ocr-governance-select"
+                  value={selectedGovernanceForUpload}
+                  onChange={(e) =>
+                    setSelectedGovernanceForUpload(e.target.value as UnitGovernanceType)
+                  }
+                  className="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-lg font-semibold text-[#7A1C24]"
+                >
+                  <option value="public_service_center">
+                    Đơn vị Sự nghiệp / Trung tâm (TB phân công · Hợp đồng lao động)
+                  </option>
+                  <option value="party_org">
+                    Khối Đảng - Đoàn thể (QĐ phân công theo QĐ 366-QĐ/TW)
+                  </option>
+                  <option value="state_admin">
+                    Cơ quan Hành chính Nhà nước (QĐ phân công công chức)
+                  </option>
+                </select>
+              </div>
+
+              <div className="lg:col-span-9">
+                <label
+                  htmlFor="ocr-hint-input"
+                  className="block font-semibold text-slate-700 mb-1"
+                >
+                  2. Dán nội dung các nhiệm vụ được giao trong Quyết định phân công / Hợp đồng lao động của bạn (mỗi dòng 1 nhiệm vụ):
+                </label>
+                <textarea
+                  id="ocr-hint-input"
+                  rows={3}
+                  value={ocrCustomHint}
+                  onChange={(e) => setOcrCustomHint(e.target.value)}
+                  placeholder={`Ví dụ dán từ file Word/PDF phân công nhiệm vụ hoặc Hợp đồng lao động của bạn:\n- Quản lý, vận hành hệ thống truyền thanh cơ sở và tuyên truyền nhiệm vụ chính trị tại Phường Tân Khai\n- Phối hợp tổ chức các hoạt động văn hóa, thể thao và dịch vụ sự nghiệp công tại Trung tâm\n- Tổng hợp hồ sơ nghiệm thu và lập báo cáo kết quả thực hiện nhiệm vụ hàng quý`}
+                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg leading-relaxed"
                 />
-              </label>
+              </div>
+            </div>
 
-              <button
-                type="button"
-                data-testid="quick-ocr-demo-btn"
-                onClick={() =>
-                  handleUploadLegalBasisOcr(
-                    'Scan_QD_125_TTDVTH_Quy_che_Danh_gia_Vien_chuc_NLD_2026.pdf',
-                    '1.78 MB',
-                    ocrCustomHint ||
-                      'Số: QĐ-125/QĐ-TTDVTH ngày 22 tháng 12 năm 2026 Quy chế đánh giá Viên chức và Người lao động Trung tâm Dịch vụ tổng hợp',
-                    selectedGovernanceForUpload
-                  )
-                }
-                className="inline-flex items-center gap-1.5 px-3 py-2 font-semibold text-slate-800 bg-white border border-slate-300 rounded-lg hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-amber-600" />
-                Quét OCR mẫu Quy chế / QĐ phân công
-              </button>
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <span className="text-[11px] text-slate-500">
+                * Mẹo: Bạn có thể copy trực tiếp các gạch đầu dòng nhiệm vụ từ file Word/PDF Hợp đồng lao động hoặc Thông báo phân công nhiệm vụ rồi bấm nút phân tích bên phải.
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex items-center gap-1.5 px-3.5 py-2 font-semibold text-slate-800 bg-white border border-slate-300 rounded-lg hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer">
+                  <ScanText className="w-3.5 h-3.5 text-[#7A1C24]" />
+                  <span>Chọn tệp văn bản (.TXT / .PDF / .DOC)</span>
+                  <input
+                    type="file"
+                    accept=".txt,.csv,.pdf,.png,.jpg,.jpeg,.doc,.docx"
+                    onChange={handleLegalBasisFileInput}
+                    className="hidden"
+                  />
+                </label>
+
+                <button
+                  type="button"
+                  data-testid="quick-ocr-demo-btn"
+                  onClick={() =>
+                    handleUploadLegalBasisOcr(
+                      'Van_ban_Phan_cong_Nhiem_vu_Can_bo.pdf',
+                      '1.45 MB',
+                      ocrCustomHint ||
+                        'Số: TB-18/TB-TTDVTH ngày 15/01/2026\n- Thực hiện nhiệm vụ chuyên môn theo Hợp đồng lao động và kế hoạch công tác quý của Trung tâm Dịch vụ tổng hợp Phường Tân Khai\n- Phối hợp vận hành hoạt động nghiệp vụ, đảm bảo tiến độ và chất lượng phục vụ nhân dân trên địa bàn phường\n- Lập hồ sơ nghiệm thu sản phẩm công việc và báo cáo kết quả định kỳ hàng quý',
+                      selectedGovernanceForUpload
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 px-4 py-2 font-bold text-white bg-[#7A1C24] rounded-lg hover:bg-[#61151C] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                  Phân tích & Bóc tách thành Đầu việc KPI
+                </button>
+              </div>
             </div>
           </div>
 
@@ -591,7 +692,7 @@ export const PersonalTasksTab: React.FC<PersonalTasksTabProps> = ({
                       {doc.docNumber}
                     </span>
                     <span className="font-mono text-[11px] text-emerald-700 font-semibold">
-                      OCR: {formatVnNumber(doc.ocrConfidence, 1)}%
+                      Đã tách {doc.extractedTasks.length} đầu việc
                     </span>
                   </div>
 
@@ -600,11 +701,26 @@ export const PersonalTasksTab: React.FC<PersonalTasksTabProps> = ({
                     <span className="truncate">{GOVERNANCE_LABELS[doc.governanceScope]}</span>
                   </div>
 
-                  <div className="font-bold text-slate-900 leading-snug">{doc.title}</div>
+                  <div className="font-bold text-slate-900 leading-snug line-clamp-2">
+                    {doc.title}
+                  </div>
 
-                  <p className="text-slate-600 leading-relaxed line-clamp-3">
-                    {doc.summaryText}
-                  </p>
+                  {/* Display the exact extracted tasks from this document so the user sees what will be scored */}
+                  <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200/80 space-y-1.5">
+                    <div className="text-[10.5px] font-bold text-slate-700 uppercase">
+                      Các nhiệm vụ bóc tách để đưa vào bảng chấm điểm:
+                    </div>
+                    <ul className="space-y-1 text-[11px] text-slate-700">
+                      {doc.extractedTasks.map((et, i) => (
+                        <li key={i} className="leading-snug">
+                          <strong className="text-[#7A1C24]">{i + 1}.</strong> {et.taskTitle}{' '}
+                          <span className="font-mono text-[10px] text-slate-500">
+                            ({et.unitName} · Hệ số {formatVnNumber(et.defaultWeight, 1)})
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
 
                   <div className="pt-1 text-[11px] text-slate-500 space-y-0.5">
                     <div>
@@ -614,15 +730,14 @@ export const PersonalTasksTab: React.FC<PersonalTasksTabProps> = ({
                       <strong>Ngày ban hành:</strong>{' '}
                       <span className="font-mono">
                         {doc.issuedDate.split('-').reverse().join('/')}
-                      </span>{' '}
-                      · <span className="font-mono">{doc.fileName}</span>
+                      </span>
                     </div>
                   </div>
                 </div>
 
                 <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
                   <span className="text-[11px] text-slate-500">
-                    Bóc tách: <strong>{doc.extractedTasks.length} nhiệm vụ</strong>
+                    Gồm <strong>{doc.extractedTasks.length} nhiệm vụ</strong>
                   </span>
                   <button
                     type="button"
@@ -630,7 +745,7 @@ export const PersonalTasksTab: React.FC<PersonalTasksTabProps> = ({
                     className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-white bg-[#7A1C24] rounded-lg hover:bg-[#61151C] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <Plus className="w-3 h-3" />
-                    Giao vào Bảng KPI
+                    Đưa vào Bảng chấm điểm KPI
                   </button>
                 </div>
               </div>
@@ -664,12 +779,12 @@ export const PersonalTasksTab: React.FC<PersonalTasksTabProps> = ({
             </div>
           </div>
           <div>
-            <div className="text-[11px] text-slate-500">Điểm trụ KPI (Tối đa 70đ)</div>
+            <div className="text-[11px] text-slate-500">Điểm trụ KPI (Tối đa {kpiMax}đ)</div>
             <div
               data-testid="tasks-kpi-pillar-score"
               className="text-xl font-extrabold font-mono text-slate-900 tabular-nums"
             >
-              {formatVnNumber(kpiSummary.kpiPillarScore)} / 70
+              {formatVnNumber(kpiSummary.kpiPillarScore)} / {kpiMax}
             </div>
           </div>
         </div>
@@ -701,11 +816,61 @@ export const PersonalTasksTab: React.FC<PersonalTasksTabProps> = ({
             aria-label="Tìm kiếm nhiệm vụ hoặc sản phẩm"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Tìm nhiệm vụ, số QĐ phân công, mã E-Office..."
+            placeholder="Tìm nhiệm vụ, số QĐ phân công..."
             className="w-full pl-9 pr-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-[#7A1C24]"
           />
         </div>
       </div>
+
+      {/* NEW: 1-Click Rollover Recurring Tasks to New Quarter / New Year Bar */}
+      {onRolloverTasksToPeriod && tasks.length > 0 && (
+        <div
+          data-testid="rollover-period-bar"
+          className="p-3.5 rounded-xl bg-amber-50/80 border border-amber-200 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 text-xs"
+        >
+          <div className="flex items-center gap-2 text-amber-950">
+            <Sparkles className="w-4 h-4 text-[#7A1C24] shrink-0" />
+            <span>
+              <strong>Chuyển danh mục công việc thường xuyên sang Quý mới / Năm mới:</strong> Giữ nguyên các đầu việc theo Hợp đồng lao động / Quyết định phân công và tự động đặt lại hạn hoàn thành + điểm mặc định (1,00) cho kỳ mới để không phải gõ lại từ đầu.
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <select
+              aria-label="Chọn Quý mới để sao chép đầu việc"
+              value={rolloverQuarter}
+              onChange={(e) => setRolloverQuarter(e.target.value as QuarterCode)}
+              className="px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white font-bold text-slate-900"
+            >
+              <option value="Q1">Sang Quý I</option>
+              <option value="Q2">Sang Quý II</option>
+              <option value="Q3">Sang Quý III</option>
+              <option value="Q4">Sang Quý IV</option>
+            </select>
+            <select
+              aria-label="Chọn Năm mới để sao chép đầu việc"
+              value={rolloverYear}
+              onChange={(e) => setRolloverYear(Number(e.target.value))}
+              className="px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white font-mono font-bold text-slate-900"
+            >
+              <option value={2026}>Năm 2026</option>
+              <option value={2027}>Năm 2027</option>
+              <option value={2028}>Năm 2028</option>
+              <option value={2029}>Năm 2029</option>
+            </select>
+            <button
+              type="button"
+              data-testid="rollover-period-btn"
+              onClick={() => {
+                onRolloverTasksToPeriod(rolloverQuarter, rolloverYear);
+                setQuarterFilter(rolloverQuarter);
+              }}
+              className="px-3.5 py-1.5 rounded-lg bg-[#7A1C24] hover:bg-[#61151C] text-white font-bold cursor-pointer whitespace-nowrap"
+            >
+              Sao chép {tasks.length} việc sang {rolloverQuarter}/{rolloverYear}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Automated KPI Spreadsheet Table */}
       <div className="bg-white rounded-xl border border-slate-200/90 overflow-hidden">
@@ -921,7 +1086,7 @@ export const PersonalTasksTab: React.FC<PersonalTasksTabProps> = ({
                     {formatVnNumber(kpiSummary.kpiPercentage)}%
                   </td>
                   <td className="py-3.5 px-4 text-right font-mono font-extrabold text-sm text-slate-900 tabular-nums">
-                    {formatVnNumber(kpiSummary.kpiPillarScore)} / 70đ
+                    {formatVnNumber(kpiSummary.kpiPillarScore)} / {kpiMax}đ
                   </td>
                 </tr>
               </tfoot>

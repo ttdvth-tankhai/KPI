@@ -149,10 +149,7 @@ export interface UserProfile {
   publicServiceSubtype?: PublicServiceUnitSubtype;
   legalBasisDocNumber?: string;
   citizenSatisfactionRate?: number;
-  contractType?:
-    | 'Biên chế công chức'
-    | 'Hợp đồng làm việc Viên chức'
-    | 'Hợp đồng lao động (NĐ 111/2022)';
+  contractType?: string;
 }
 
 export interface RemediationCommitmentItem {
@@ -304,6 +301,27 @@ export interface NotificationRule {
   sentCount: number;
 }
 
+export interface RegulationVersionConfig {
+  versionId: string;
+  evaluationYear: number;
+  versionName: string;
+  effectiveDate: string;
+  status: 'active' | 'draft' | 'archived';
+  partyRegulationTitle: string;
+  govRegulationTitle: string;
+  publicServiceRegulationTitle: string;
+  localDirectiveNote: string;
+  generalMaxScore: number; // Mặc định 30 (có thể đổi thành 20, 25, 40 theo quy định năm mới)
+  kpiMaxScore: number; // Mặc định 70 (tự động bù trừ = 100 - generalMaxScore)
+  thresholdExcellent: number; // Mặc định 90
+  thresholdGood: number; // Mặc định 75 (hoặc 80)
+  thresholdCompleted: number; // Mặc định 50
+  maxExcellenceQuotaPercent: number; // Mặc định 20%
+  enableSixLevelKph: boolean;
+  reportSignLocationAndDate: string; // VD: "Tân Khai, ngày 26 tháng 12 năm 2026"
+  changelogSummary: string;
+}
+
 /**
  * Calculates the 4-criteria average ratio (0 to 1.0) for a single KPI task
  * according to Hướng dẫn 02 (A: Số lượng, B: Chất lượng, C: Tiến độ, D: Năng lực điều hành).
@@ -397,8 +415,7 @@ export function calculateWeightedQuarterKpi(
 
 /**
  * Sums the general criteria scores (max 30 points by default under QĐ 366).
- * Supports KPH (Không phát sinh / Không thuộc nhiệm vụ) for Public Service Units:
- * criteria marked KPH are excluded from the denominator and automatically normalized back to the 30-point scale.
+ * Supports KPH (Không phát sinh / Không thuộc nhiệm vụ) and dynamic maxGeneralPillar scaling (e.g., 20/80 or 40/60 in new yearly regulations).
  */
 export function calculateGeneralCriteriaScore(
   criteria: GeneralCriterion[],
@@ -438,7 +455,10 @@ export function calculateGeneralCriteriaScore(
   let scaledSelf = selfSum;
   let scaledAppraised = appraisedSum;
 
-  if (kphCount > 0 && activeMaxSum > 0) {
+  if (
+    (kphCount > 0 || maxGeneralPillar !== 30 || maxSum > maxGeneralPillar) &&
+    activeMaxSum > 0
+  ) {
     scaledSelf = (selfSum / activeMaxSum) * maxGeneralPillar;
     scaledAppraised = (appraisedSum / activeMaxSum) * maxGeneralPillar;
   }
@@ -457,21 +477,26 @@ export function calculateGeneralCriteriaScore(
 }
 
 /**
- * Suggests official classification level according to Hướng dẫn 02, QĐ 366, CV 2772 & QĐ 227.
+ * Suggests official classification level according to active Regulation thresholds.
  */
 export function suggestClassification(
   totalScore: number,
   kpiPercentage: number,
   hasBreakthroughProduct = true,
-  noDisciplinaryViolation = true
+  noDisciplinaryViolation = true,
+  thresholds: { excellent?: number; good?: number; completed?: number } = {}
 ): ClassificationLevel {
-  if (!noDisciplinaryViolation || totalScore < 50 || kpiPercentage < 50) {
+  const excThreshold = thresholds.excellent ?? 90;
+  const goodThreshold = thresholds.good ?? 75;
+  const compThreshold = thresholds.completed ?? 50;
+
+  if (!noDisciplinaryViolation || totalScore < compThreshold || kpiPercentage < compThreshold) {
     return 'Không hoàn thành nhiệm vụ';
   }
-  if (totalScore >= 90 && kpiPercentage >= 90 && hasBreakthroughProduct) {
+  if (totalScore >= excThreshold && kpiPercentage >= excThreshold && hasBreakthroughProduct) {
     return 'Hoàn thành xuất sắc nhiệm vụ';
   }
-  if (totalScore >= 75 && kpiPercentage >= 70) {
+  if (totalScore >= goodThreshold && kpiPercentage >= Math.max(50, goodThreshold - 5)) {
     return 'Hoàn thành tốt nhiệm vụ';
   }
   return 'Hoàn thành nhiệm vụ';
@@ -1070,7 +1095,79 @@ export function extractAdministrativeDocumentOcr(
   }
 
   if (rawTextOrHint.trim().length > 25) {
-    summaryExcerpt = `${rawTextOrHint.trim()} (Bóc tách OCR tự động từ tệp ${fileName} — Số hiệu: ${docNumber}).`;
+    summaryExcerpt = `${rawTextOrHint.trim()} (Phân tích từ văn bản ${fileName} — Số hiệu: ${docNumber}).`;
+  }
+
+  // Parse real user-entered task lines/clauses if provided in rawTextOrHint
+  const candidateLines = rawTextOrHint
+    .split(/\r?\n|;/)
+    .map((line) =>
+      line
+        .replace(
+          /^(?:côngo?\s*việc|nhiệm\s*vụ|điều|khoản|mục)?\s*(?:\d+[.):-]?|[-+•*])\s*/i,
+          ''
+        )
+        .trim()
+    )
+    .filter(
+      (line) =>
+        line.length >= 12 &&
+        !/^(?:số:\s*|cộng\s*hòa|độc\s*lập|ủy\s*ban|đảng\s*ủy|trung\s*tâm\s*dịch\s*vụ\s*tổng\s*hợp\s*$)/i.test(
+          line
+        )
+    );
+
+  // Only replace default extractedTasks if the user provided multi-line duties or explicit task sentences
+  if (
+    candidateLines.length >= 2 ||
+    (candidateLines.length === 1 && rawTextOrHint.includes('\n'))
+  ) {
+    extractedTasks = candidateLines.map((line) => {
+      const l = line.toLowerCase();
+      let unitName = 'Hồ sơ / Sản phẩm';
+      let productName = `Kết quả thực hiện: ${line.slice(0, 95)}`;
+      let defaultWeight = 1.0;
+
+      if (l.includes('báo cáo') || l.includes('thống kê') || l.includes('tổng hợp')) {
+        unitName = 'Báo cáo';
+        productName = 'Báo cáo định kỳ / chuyên đề hoàn thành đúng hạn';
+      } else if (l.includes('kế hoạch') || l.includes('chương trình') || l.includes('đề án')) {
+        unitName = 'Kế hoạch';
+        productName = 'Kế hoạch / Chương trình công tác được phê duyệt';
+      } else if (l.includes('truyền thanh') || l.includes('tuyên truyền') || l.includes('tin bài') || l.includes('văn hóa')) {
+        unitName = 'Tin/Bài/Đợt';
+        productName = 'Chương trình truyền thanh / Đợt tuyên truyền nghiệm thu';
+      } else if (l.includes('hồ sơ') || l.includes('thủ tục') || l.includes('tiếp nhận')) {
+        unitName = 'Hồ sơ';
+        productName = 'Hồ sơ giải quyết đúng hạn theo quy định';
+      } else if (l.includes('kiểm tra') || l.includes('giám sát') || l.includes('vận hành')) {
+        unitName = 'Đợt / Biên bản';
+        productName = 'Biên bản kiểm tra, vận hành nghiệm thu đạt yêu cầu';
+      }
+
+      if (
+        l.includes('chủ trì') ||
+        l.includes('trọng tâm') ||
+        l.includes('tham mưu') ||
+        l.includes('phụ trách chính')
+      ) {
+        defaultWeight = 2.0;
+      } else if (
+        l.includes('phối hợp') ||
+        l.includes('chuyên đề') ||
+        l.includes('tổng hợp') ||
+        l.includes('quản lý')
+      ) {
+        defaultWeight = 1.5;
+      }
+
+      return {
+        taskTitle: line,
+        productName,
+        unitName,
+        defaultWeight,
+      };
+    });
   }
 
   const cleanNum = docNumber.replace(/[^A-Z0-9]/gi, '').slice(0, 8) || '2026';
@@ -1088,4 +1185,478 @@ export function extractAdministrativeDocumentOcr(
     extractedTasks,
   };
 }
+
+export interface FullProfileExcelPayload {
+  exportedAt: string;
+  systemVersion: string;
+  evaluationYear: number;
+  profile: UserProfile;
+  tasks: KpiTask[];
+  generalCriteria: GeneralCriterion[];
+  quarterRecords: QuarterSummaryRecord[];
+  selfReview: SelfReviewContent;
+  remediationPlan?: RemediationCommitmentItem[];
+  generalScore: number;
+  kpiPillarScore: number;
+  kpiPercentage: number;
+  totalScore: number;
+  generalMaxScore: number;
+  kpiMaxScore: number;
+  extraState?: Record<string, unknown>;
+}
+
+function escapeHtmlText(val: unknown): string {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/**
+ * Generates a Microsoft Excel (.xls) file containing the full personal evaluation profile,
+ * KPI tasks (Mẫu 05), and general criteria. Can be opened directly in Microsoft Excel by double-clicking
+ * AND re-imported back into e-KPI TÂN KHAI (or merged by the unit clerk).
+ */
+export function exportFullProfileToExcelXls(payload: FullProfileExcelPayload): string {
+  const encodedBackup = encodeURIComponent(JSON.stringify(payload));
+  const p = payload.profile;
+  const rowsHtml = payload.tasks
+    .map((t, idx) => {
+      const avg = calculateTaskCriteriaAverage(t);
+      return `<tr data-ekpi-task="1">
+        <td style="text-align:center;">${idx + 1}</td>
+        <td>${escapeHtmlText(t.id)}</td>
+        <td><b>${escapeHtmlText(t.title)}</b></td>
+        <td>${escapeHtmlText(t.category)}</td>
+        <td>${escapeHtmlText(t.productName)}</td>
+        <td style="text-align:center;">${escapeHtmlText(t.unitName)}</td>
+        <td style="text-align:center;">${escapeHtmlText(t.quarter)}</td>
+        <td style="text-align:center;">${t.assignedQty}</td>
+        <td style="text-align:center;">${t.completedQty}</td>
+        <td style="text-align:center;">${formatVnNumber(t.weight, 1)}</td>
+        <td style="text-align:center;">${escapeHtmlText(t.dueDate)}</td>
+        <td style="text-align:center;">${escapeHtmlText(t.completedDate)}</td>
+        <td style="text-align:center;">${formatVnNumber(t.criteriaA)}</td>
+        <td style="text-align:center;">${formatVnNumber(t.criteriaB)}</td>
+        <td style="text-align:center;">${formatVnNumber(t.criteriaC)}</td>
+        <td style="text-align:center;">${formatVnNumber(t.criteriaD)}</td>
+        <td style="text-align:center;"><b>${formatVnNumber(avg)}</b></td>
+        <td>${escapeHtmlText(t.legalBasisDocNumber || p.legalBasisDocNumber || 'QĐ-108/QĐ-TTDVTH')}</td>
+      </tr>`;
+    })
+    .join('\n');
+
+  const criteriaHtml = payload.generalCriteria
+    .map(
+      (c) => `<tr>
+        <td style="text-align:center;">${escapeHtmlText(c.code)}</td>
+        <td>${escapeHtmlText(c.group)}</td>
+        <td>${escapeHtmlText(c.title)}</td>
+        <td style="text-align:center;">${formatVnNumber(c.maxScore)}</td>
+        <td style="text-align:center;"><b>${c.ratingLevel === 'KPH' ? 'KPH' : formatVnNumber(c.passed ? c.selfScore : 0)}</b></td>
+        <td>${escapeHtmlText(c.note)}</td>
+      </tr>`
+    )
+    .join('\n');
+
+  return `\uFEFF<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+<meta charset="utf-8" />
+<title>Ho so KPI ${escapeHtmlText(p.fullName)} - Nam ${payload.evaluationYear}</title>
+<!--EKPI_TANKHAI_BACKUP_JSON:${encodedBackup}:END_EKPI_TANKHAI-->
+<style>
+  body { font-family: "Times New Roman", serif; font-size: 12pt; }
+  table { border-collapse: collapse; width: 100%; margin-bottom: 18px; }
+  th, td { border: 1px solid #1e293b; padding: 6px 8px; font-size: 11pt; }
+  th { background-color: #f1f5f9; font-weight: bold; }
+  .header-title { font-size: 14pt; font-weight: bold; text-align: center; background-color: #7A1C24; color: #ffffff; }
+  .section-title { font-size: 12pt; font-weight: bold; background-color: #fef3c7; }
+</style>
+</head>
+<body>
+  <table>
+    <tr>
+      <td colspan="8" class="header-title">HỒ SƠ ĐÁNH GIÁ KPI &amp; KIỂM ĐIỂM CÁ NHÂN NĂM ${payload.evaluationYear} — e-KPI TÂN KHAI (TP. ĐỒNG NAI)</td>
+    </tr>
+    <tr>
+      <td><b>Họ và tên:</b></td>
+      <td><b>${escapeHtmlText(p.fullName)}</b></td>
+      <td><b>Mã hồ sơ:</b></td>
+      <td>${escapeHtmlText(p.employeeCode)}</td>
+      <td><b>Chức vụ / Vị trí:</b></td>
+      <td>${escapeHtmlText(p.govRole)}</td>
+      <td><b>Loại hợp đồng:</b></td>
+      <td>${escapeHtmlText(p.contractType || 'Hợp đồng lao động')}</td>
+    </tr>
+    <tr>
+      <td><b>Bộ phận / Phòng:</b></td>
+      <td>${escapeHtmlText(p.department)}</td>
+      <td><b>Cơ quan / Đơn vị:</b></td>
+      <td>${escapeHtmlText(p.agencyName)}</td>
+      <td><b>Mẫu kiểm điểm:</b></td>
+      <td>Mẫu ${escapeHtmlText(p.templateType)}</td>
+      <td><b>Văn bản căn cứ:</b></td>
+      <td>${escapeHtmlText(p.legalBasisDocNumber || 'QĐ-108/QĐ-TTDVTH')}</td>
+    </tr>
+    <tr>
+      <td><b>Điểm Tiêu chí chung (A):</b></td>
+      <td><b>${formatVnNumber(payload.generalScore)} / ${payload.generalMaxScore}</b></td>
+      <td><b>Điểm KPI Nhiệm vụ (B):</b></td>
+      <td><b>${formatVnNumber(payload.kpiPillarScore)} / ${payload.kpiMaxScore} (${formatVnNumber(payload.kpiPercentage)}%)</b></td>
+      <td><b>TỔNG ĐIỂM (A + B):</b></td>
+      <td><b>${formatVnNumber(payload.totalScore)} / 100</b></td>
+      <td><b>Mức tự xếp loại:</b></td>
+      <td><b>${escapeHtmlText(payload.selfReview.proposedLevel)}</b></td>
+    </tr>
+  </table>
+
+  <table>
+    <tr>
+      <td colspan="18" class="section-title">I. BẢNG THỐNG KÊ SẢN PHẨM &amp; CHẤM ĐIỂM CÔNG VIỆC KPI (MẪU 05 — ${payload.tasks.length} ĐẦU VIỆC)</td>
+    </tr>
+    <thead>
+      <tr>
+        <th>TT</th>
+        <th>Mã CV</th>
+        <th>Nhiệm vụ công việc được giao</th>
+        <th>Nhóm công việc</th>
+        <th>Sản phẩm đầu ra (Mẫu 05)</th>
+        <th>Đơn vị tính</th>
+        <th>Quý</th>
+        <th>Giao</th>
+        <th>Đạt</th>
+        <th>Hệ số</th>
+        <th>Hạn hoàn thành</th>
+        <th>Ngày xong</th>
+        <th>A.Số lượng</th>
+        <th>B.Chất lượng</th>
+        <th>C.Tiến độ</th>
+        <th>D.Phối hợp</th>
+        <th>Điểm TB</th>
+        <th>Số QĐ / Hợp đồng</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${rowsHtml}
+    </tbody>
+  </table>
+
+  <table>
+    <tr>
+      <td colspan="6" class="section-title">II. BẢNG CHẤM ĐIỂM TIÊU CHÍ CHUNG (TỐI ĐA ${payload.generalMaxScore} ĐIỂM)</td>
+    </tr>
+    <thead>
+      <tr>
+        <th>Mã</th>
+        <th>Nhóm tiêu chí</th>
+        <th>Nội dung tiêu chí đánh giá</th>
+        <th>Điểm tối đa</th>
+        <th>Điểm tự chấm</th>
+        <th>Ghi chú</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${criteriaHtml}
+    </tbody>
+  </table>
+</body>
+</html>`;
+}
+
+/**
+ * Generates an Excel (.xls) summary sheet for the entire unit/department from multiple staff records.
+ */
+export function exportUnitSummaryToExcelXls(
+  approvals: ApprovalRecord[],
+  evaluationYear: number,
+  agencyName: string
+): string {
+  const rows = approvals
+    .map(
+      (a, idx) => `<tr>
+        <td style="text-align:center;">${idx + 1}</td>
+        <td>${escapeHtmlText(a.employeeCode)}</td>
+        <td><b>${escapeHtmlText(a.fullName)}</b></td>
+        <td>${escapeHtmlText(a.position)}</td>
+        <td>${escapeHtmlText(a.department)}</td>
+        <td style="text-align:center;">Mẫu ${escapeHtmlText(a.templateType)}</td>
+        <td style="text-align:center;">${formatVnNumber(a.selfGeneralScore)}</td>
+        <td style="text-align:center;">${formatVnNumber(a.selfKpiScore)}</td>
+        <td style="text-align:center;">${formatVnNumber(a.kpiPercent)}%</td>
+        <td style="text-align:center;"><b>${formatVnNumber(a.selfTotalScore)}</b></td>
+        <td><b>${escapeHtmlText(a.approvedClassification || a.proposedClassification)}</b></td>
+      </tr>`
+    )
+    .join('\n');
+
+  return `\uFEFF<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+<meta charset="utf-8" />
+<style>
+  body { font-family: "Times New Roman", serif; font-size: 12pt; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 1px solid #1e293b; padding: 6px 8px; font-size: 11pt; }
+  th { background-color: #f1f5f9; font-weight: bold; }
+</style>
+</head>
+<body>
+  <table>
+    <tr>
+      <td colspan="11" style="font-size:14pt;font-weight:bold;text-align:center;background:#7A1C24;color:#fff;">
+        BẢNG TỔNG HỢP KẾT QUẢ ĐÁNH GIÁ KPI &amp; XẾP LOẠI CÁN BỘ, VIÊN CHỨC, NGƯỜI LAO ĐỘNG NĂM ${evaluationYear} — ${escapeHtmlText(agencyName.toUpperCase())}
+      </td>
+    </tr>
+    <thead>
+      <tr>
+        <th>TT</th>
+        <th>Mã HS</th>
+        <th>Họ và tên</th>
+        <th>Chức vụ / Vị trí</th>
+        <th>Bộ phận</th>
+        <th>Mẫu</th>
+        <th>Điểm Chung (A)</th>
+        <th>Điểm KPI (B)</th>
+        <th>Tỷ lệ KPI</th>
+        <th>Tổng điểm</th>
+        <th>Kết quả Xếp loại</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${rows}
+    </tbody>
+  </table>
+</body>
+</html>`;
+}
+
+function parseVnFloat(str: string, fallback = 1.0): number {
+  if (!str) return fallback;
+  const cleaned = str.trim().replace(',', '.').replace(/[^0-9.-]/g, '');
+  const n = Number(cleaned);
+  return Number.isFinite(n) && cleaned.length > 0 ? n : fallback;
+}
+
+/**
+ * Parses an imported file (.xls exported by e-KPI, .csv spreadsheet of tasks, or legacy .json).
+ */
+export function parseImportedExcelOrCsvFile(rawText: string): {
+  fullPayload?: FullProfileExcelPayload & Record<string, any>;
+  tasks: KpiTask[];
+} {
+  const trimmed = rawText.replace(/^\uFEFF/, '').trim();
+
+  // 1. Check embedded e-KPI backup block inside .xls HTML
+  const backupMatch = trimmed.match(
+    /<!--EKPI_TANKHAI_BACKUP_JSON:([^:]+):END_EKPI_TANKHAI-->/
+  );
+  if (backupMatch && backupMatch[1]) {
+    try {
+      const decoded = JSON.parse(decodeURIComponent(backupMatch[1]));
+      return {
+        fullPayload: decoded,
+        tasks: Array.isArray(decoded.tasks) ? decoded.tasks : [],
+      };
+    } catch {
+      // Fall through
+    }
+  }
+
+  // 2. Check legacy JSON
+  if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      return {
+        fullPayload: parsed,
+        tasks: Array.isArray(parsed.tasks) ? parsed.tasks : [],
+      };
+    } catch {
+      // Fall through
+    }
+  }
+
+  // 3. Check HTML table rows inside .xls file
+  if (trimmed.includes('<tr') && trimmed.includes('<td')) {
+    const trMatches = trimmed.match(/<tr[^>]*>[\s\S]*?<\/tr>/gi) || [];
+    const parsedTasks: KpiTask[] = [];
+    for (const tr of trMatches) {
+      const cells = Array.from(tr.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)).map((m) =>
+        m[1]
+          .replace(/<[^>]+>/g, '')
+          .replace(/&amp;/g, '&')
+          .replace(/&lt;/g, '<')
+          .replace(/&gt;/g, '>')
+          .replace(/&quot;/g, '"')
+          .trim()
+      );
+      // Task rows have >= 12 cells and cell[2] is task title
+      if (
+        cells.length >= 12 &&
+        cells[2] &&
+        cells[2].length >= 5 &&
+        !cells[2].toLowerCase().includes('nhiệm vụ công việc')
+      ) {
+        parsedTasks.push({
+          id: cells[1] || `CV-XLS-${parsedTasks.length + 1}`,
+          title: cells[2],
+          category: (cells[3] as KpiTask['category']) || 'Theo kế hoạch',
+          productName: cells[4] || `Sản phẩm: ${cells[2]}`,
+          unitName: cells[5] || 'Báo cáo',
+          quarter: (['Q1', 'Q2', 'Q3', 'Q4'].includes(cells[6])
+            ? cells[6]
+            : 'Q4') as QuarterCode,
+          assignedQty: Math.max(1, Math.round(parseVnFloat(cells[7], 1))),
+          completedQty: Math.max(0, Math.round(parseVnFloat(cells[8], 1))),
+          weight: parseVnFloat(cells[9], 1.0),
+          dueDate: cells[10] || '2026-12-25',
+          completedDate: cells[11] || '2026-12-24',
+          status: 'completed',
+          criteriaA: parseVnFloat(cells[12], 1.0),
+          criteriaB: parseVnFloat(cells[13], 1.0),
+          criteriaC: parseVnFloat(cells[14], 1.0),
+          criteriaD: parseVnFloat(cells[15], 1.0),
+          evidenceDoc: cells[17] || 'Hồ sơ nghiệm thu',
+          selfScored: true,
+          legalBasisDocNumber: cells[17] || 'QĐ-108/QĐ-TTDVTH',
+        });
+      }
+    }
+    return { tasks: parsedTasks };
+  }
+
+  // 4. Parse CSV lines (supports exportTasksToCsvString or user-created Excel CSV)
+  const lines = trimmed
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
+  const csvTasks: KpiTask[] = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    // Split CSV respecting quotes
+    const cols: string[] = [];
+    let current = '';
+    let inQuotes = false;
+    for (let c = 0; c < line.length; c++) {
+      const ch = line[c];
+      if (ch === '"') {
+        if (inQuotes && line[c + 1] === '"') {
+          current += '"';
+          c++;
+        } else {
+          inQuotes = !inQuotes;
+        }
+      } else if ((ch === ',' || ch === ';') && !inQuotes) {
+        cols.push(current.trim());
+        current = '';
+      } else {
+        current += ch;
+      }
+    }
+    cols.push(current.trim());
+
+    const firstLower = (cols[0] || '').toLowerCase();
+    const secondLower = (cols[1] || '').toLowerCase();
+    if (
+      firstLower.includes('mã cv') ||
+      firstLower.includes('stt') ||
+      secondLower.includes('nhiệm vụ') ||
+      firstLower.includes('nhiệm vụ')
+    ) {
+      continue;
+    }
+
+    if (cols.length >= 10 && cols[1]?.length >= 4) {
+      csvTasks.push({
+        id: cols[0] || `CV-CSV-${i + 1}`,
+        title: cols[1],
+        category: (cols[2] as KpiTask['category']) || 'Theo kế hoạch',
+        productName: cols[3] || `Sản phẩm: ${cols[1]}`,
+        unitName: cols[4] || 'Báo cáo',
+        quarter: (['Q1', 'Q2', 'Q3', 'Q4'].includes(cols[5]) ? cols[5] : 'Q4') as QuarterCode,
+        assignedQty: Math.max(1, Math.round(parseVnFloat(cols[6], 1))),
+        completedQty: Math.max(0, Math.round(parseVnFloat(cols[7], 1))),
+        weight: parseVnFloat(cols[8], 1.0),
+        dueDate: cols[9] || '2026-12-25',
+        completedDate: cols[10] || '2026-12-24',
+        status: 'completed',
+        criteriaA: parseVnFloat(cols[11], 1.0),
+        criteriaB: parseVnFloat(cols[12], 1.0),
+        criteriaC: parseVnFloat(cols[13], 1.0),
+        criteriaD: parseVnFloat(cols[14], 1.0),
+        evidenceDoc: cols[16] || 'Hồ sơ nghiệm thu',
+        selfScored: true,
+        legalBasisDocNumber: cols[16] || 'QĐ-108/QĐ-TTDVTH',
+      });
+    } else if (cols.length >= 2 && (cols[0]?.length >= 6 || cols[1]?.length >= 6)) {
+      // Simple 2-4 column Excel CSV: [Tên công việc, Sản phẩm, Đơn vị tính, Hệ số]
+      const taskTitle = cols[0].length >= 6 ? cols[0] : cols[1];
+      const prod = cols[0].length >= 6 ? cols[1] || `Sản phẩm: ${taskTitle}` : cols[2] || `Sản phẩm: ${taskTitle}`;
+      csvTasks.push({
+        id: `CV-CSV-${i + 1}`,
+        title: taskTitle,
+        category: 'Theo kế hoạch',
+        productName: prod,
+        unitName: cols[2] || 'Hồ sơ / Báo cáo',
+        quarter: 'Q4',
+        assignedQty: 1,
+        completedQty: 1,
+        weight: parseVnFloat(cols[3], 1.0),
+        dueDate: '2026-12-25',
+        completedDate: '2026-12-24',
+        status: 'completed',
+        criteriaA: 1.0,
+        criteriaB: 1.0,
+        criteriaC: 1.0,
+        criteriaD: 1.0,
+        evidenceDoc: 'Minh chứng hoàn thành',
+        selfScored: true,
+        legalBasisDocNumber: 'QĐ-108/QĐ-TTDVTH',
+      });
+    }
+  }
+
+  return { tasks: csvTasks };
+}
+
+/**
+ * Clones recurring tasks to a new quarter/year, resetting completion dates and scores to default 1.0
+ * so the user doesn't have to re-type regular tasks from their labor contract/assignment decision.
+ */
+export function rolloverTasksToNewPeriod(
+  tasks: KpiTask[],
+  targetQuarter: QuarterCode,
+  targetYear: number
+): KpiTask[] {
+  const quarterEndMonthMap: Record<QuarterCode, string> = {
+    Q1: '03-25',
+    Q2: '06-25',
+    Q3: '09-25',
+    Q4: '12-25',
+  };
+  const quarterDoneMonthMap: Record<QuarterCode, string> = {
+    Q1: '03-22',
+    Q2: '06-22',
+    Q3: '09-22',
+    Q4: '12-22',
+  };
+  const newDue = `${targetYear}-${quarterEndMonthMap[targetQuarter]}`;
+  const newDone = `${targetYear}-${quarterDoneMonthMap[targetQuarter]}`;
+
+  return tasks.map((t, idx) => ({
+    ...t,
+    id: `CV-${targetQuarter}-${targetYear}-${String(idx + 1).padStart(2, '0')}`,
+    quarter: targetQuarter,
+    completedQty: t.assignedQty,
+    dueDate: newDue,
+    completedDate: newDone,
+    status: 'completed',
+    criteriaA: 1.0,
+    criteriaB: 1.0,
+    criteriaC: 1.0,
+    criteriaD: 1.0,
+    selfScored: true,
+  }));
+}
+
 
