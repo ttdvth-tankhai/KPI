@@ -128,6 +128,27 @@ export interface QuarterSummaryRecord {
   manualClassification: ClassificationLevel;
 }
 
+export type EvaluationTrackType = 'both' | 'gov_only' | 'party_only';
+
+export type GovRegulationMode =
+  | 'custom_agency' // Theo Quy chế riêng do Cơ quan / Đơn vị ban hành (có upload file căn cứ)
+  | 'nd233_public_service' // Theo Nghị định 233/2026/NĐ-CP (Đơn vị sự nghiệp công lập / Trường học)
+  | 'state_civil_servant'; // Theo Quy chế Công chức Hành chính Nhà nước / Hướng dẫn địa phương
+
+export interface CustomAgencyRegulationConfig {
+  docNumber: string;
+  title: string;
+  issuedBy: string;
+  issuedDate: string;
+  fileName?: string;
+  generalMaxScore: number;
+  kpiMaxScore: number;
+  excellentThreshold: number;
+  goodThreshold: number;
+  completedThreshold: number;
+  extractedCriteriaNotes?: string;
+}
+
 export interface UserProfile {
   fullName: string;
   dob: string;
@@ -149,7 +170,132 @@ export interface UserProfile {
   publicServiceSubtype?: PublicServiceUnitSubtype;
   legalBasisDocNumber?: string;
   citizenSatisfactionRate?: number;
+  isCitizenFacingPosition?: boolean; // false = Vị trí chuyên môn nội bộ (KPH - Không phát sinh tiếp dân), true = Vị trí tiếp dân / Bộ phận Một cửa
+  evaluationCycleType?: 'calendar_year' | 'school_year'; // 'school_year' cho Giáo viên / Trường học theo Điều 9, Điều 15 Nghị định 233/2026/NĐ-CP
   contractType?: string;
+  evaluationTrack?: EvaluationTrackType; // 'both' (Xét cả Chính quyền & Đảng), 'gov_only' (Chỉ Chính quyền), 'party_only' (Chỉ Đảng)
+  govRegulationMode?: GovRegulationMode; // 'custom_agency' | 'nd233_public_service' | 'state_civil_servant'
+  customAgencyRegulation?: CustomAgencyRegulationConfig;
+  partyTemplateType?: '02A' | '02B'; // Mẫu bên Đảng: 02A (Lãnh đạo quản lý) hoặc 02B (Đảng viên không giữ chức vụ)
+}
+
+export function parseCustomAgencyRegulationFile(
+  fileName: string,
+  rawText = '',
+  defaultAgencyName = 'UBND Phường Tân Khai, TP. Đồng Nai'
+): CustomAgencyRegulationConfig {
+  const cleanName = (fileName || 'Quy_che_danh_gia_co_quan.pdf').trim();
+  const normalizedText = rawText || '';
+
+  // Try to detect document number from filename or content
+  const docNumMatch =
+    normalizedText.match(
+      /(\d{1,4}\/[A-ZĐƯƠĂÂÊÔ0-9-]+(?:UBND|QĐ|QC|HD|TTDVTH|THCS|TH|MN|ĐU))/i
+    ) ||
+    cleanName.match(/(\d{1,4}[-_][A-Za-z0-9]+)/);
+
+  const detectedDocNumber = docNumMatch
+    ? docNumMatch[1].replace(/_/g, '/').toUpperCase()
+    : '18/QĐ-CQ';
+
+  // Try to detect custom weights (e.g. 20/80 or 30/70 or 40/60)
+  let generalMaxScore = 30;
+  let kpiMaxScore = 70;
+  if (
+    /20\s*điểm.*80\s*điểm|tỷ\s*trọng\s*20.*80|20\s*[/\-_]\s*80/i.test(
+      `${normalizedText} ${cleanName}`
+    )
+  ) {
+    generalMaxScore = 20;
+    kpiMaxScore = 80;
+  } else if (
+    /35\s*điểm.*65\s*điểm|35\s*[/\-_]\s*65/i.test(`${normalizedText} ${cleanName}`)
+  ) {
+    generalMaxScore = 35;
+    kpiMaxScore = 65;
+  }
+
+  let goodThreshold = 75;
+  if (/hoàn thành tốt.*80\s*điểm/i.test(normalizedText)) {
+    goodThreshold = 80;
+  }
+
+  const baseTitle = cleanName
+    .replace(/\.[a-zA-Z0-9]+$/, '')
+    .replace(/[_-]+/g, ' ')
+    .trim();
+
+  const title =
+    baseTitle.length > 8
+      ? `Quy chế đánh giá, xếp loại nội bộ (${baseTitle})`
+      : `Quy chế đánh giá, xếp loại cán bộ, công chức, viên chức & NLĐ của ${defaultAgencyName}`;
+
+  return {
+    docNumber: detectedDocNumber,
+    title,
+    issuedBy: defaultAgencyName,
+    issuedDate: '15/01/2026',
+    fileName: cleanName,
+    generalMaxScore,
+    kpiMaxScore,
+    excellentThreshold: 90,
+    goodThreshold,
+    completedThreshold: 50,
+    extractedCriteriaNotes: `Đã trích xuất căn cứ từ file "${cleanName}": Thang điểm 100 (${generalMaxScore} điểm tiêu chí chung + ${kpiMaxScore} điểm kết quả công việc/KPI); Xuất sắc ≥ 90đ, Hoàn thành tốt ≥ ${goodThreshold}đ, Hoàn thành ≥ 50đ.`,
+  };
+}
+
+export function getQuarterPeriodLabels(
+  cycleType: 'calendar_year' | 'school_year' = 'calendar_year',
+  year = 2026
+): Record<QuarterCode, { shortLabel: string; fullLabel: string; monthRange: string }> {
+  if (cycleType === 'school_year') {
+    const prevYear = year - 1;
+    return {
+      Q1: {
+        shortLabel: 'Đợt 1 (Đầu HK I)',
+        fullLabel: `Đợt 1 — Đầu Học kỳ I (T9–T10/${prevYear})`,
+        monthRange: `T9–T10/${prevYear}`,
+      },
+      Q2: {
+        shortLabel: 'Đợt 2 (Tổng kết HK I)',
+        fullLabel: `Đợt 2 — Tổng kết Học kỳ I (T11–T12/${prevYear})`,
+        monthRange: `T11–T12/${prevYear}`,
+      },
+      Q3: {
+        shortLabel: 'Đợt 3 (Giữa HK II)',
+        fullLabel: `Đợt 3 — Giữa Học kỳ II (T1–T3/${year})`,
+        monthRange: `T1–T3/${year}`,
+      },
+      Q4: {
+        shortLabel: 'Đợt 4 (Tổng kết Năm học)',
+        fullLabel: `Đợt 4 — Tổng kết Năm học ${prevYear}–${year} (T4–T5/${year})`,
+        monthRange: `T4–T5/${year}`,
+      },
+    };
+  }
+  return {
+    Q1: {
+      shortLabel: 'Quý I',
+      fullLabel: `Quý I / ${year} (T1–T3)`,
+      monthRange: `T1–T3/${year}`,
+    },
+    Q2: {
+      shortLabel: 'Quý II',
+      fullLabel: `Quý II / ${year} (T4–T6)`,
+      monthRange: `T4–T6/${year}`,
+    },
+    Q3: {
+      shortLabel: 'Quý III',
+      fullLabel: `Quý III / ${year} (T7–T9)`,
+      monthRange: `T7–T9/${year}`,
+    },
+    Q4: {
+      shortLabel: 'Quý IV',
+      fullLabel: `Quý IV / ${year} (T10–T12)`,
+      monthRange: `T10–T12/${year}`,
+    },
+  };
 }
 
 export interface RemediationCommitmentItem {
@@ -180,7 +326,12 @@ export interface SelfReviewContent {
   classificationReason: string;
   hasBreakthroughProduct: boolean;
   noDisciplinaryViolation: boolean;
-  proposedLevel: ClassificationLevel;
+  proposedLevel: ClassificationLevel; // Mức tự nhận xếp loại bên Chính quyền / Cơ quan
+  partyProposedLevel?: ClassificationLevel; // Mức tự nhận xếp loại bên Đảng (Chi bộ / Đảng ủy) — độc lập với Chính quyền
+  partyAdvantages?: string; // Ưu điểm kiểm điểm riêng về mặt Đảng viên (Tư tưởng chính trị, nêu gương, Quy định 37-QĐ/TW...)
+  partyLimitations?: string; // Hạn chế kiểm điểm riêng về mặt Đảng viên / sinh hoạt Chi bộ
+  govLeaderComment?: string; // Nhận xét của Thủ trưởng cơ quan / đơn vị (Chính quyền chấm Chính quyền)
+  partyBranchComment?: string; // Nhận xét của Chi bộ / Cấp ủy (Đảng chấm Đảng)
 }
 
 export interface JobPositionTemplate {
@@ -745,84 +896,139 @@ export interface AllowedFormTab {
   code: string;
   label: string;
   subtitle: string;
+  trackGroup?: 'gov' | 'party' | 'collective';
 }
 
 /**
- * Returns the exact filtered set of forms allowed for a user profile so users never pick the wrong template,
- * plus collective review Mẫu 01 and Meeting Minutes for Party Branch / Unit meetings.
+ * Returns the exact filtered set of forms allowed for a user profile,
+ * separating Government/Agency evaluation forms ("Chính quyền chấm Chính quyền")
+ * from Party evaluation forms ("Đảng chấm Đảng").
  */
 export function getAllowedFormsForProfile(
-  profile: Pick<UserProfile, 'templateType' | 'hasConcurrentRole' | 'governanceType'>
+  profile: Pick<
+    UserProfile,
+    | 'templateType'
+    | 'hasConcurrentRole'
+    | 'governanceType'
+    | 'evaluationTrack'
+    | 'partyTemplateType'
+    | 'govRegulationMode'
+    | 'customAgencyRegulation'
+  >
 ): AllowedFormTab[] {
-  const tabs: AllowedFormTab[] = [
-    {
-      id: 'scorecard',
-      code: 'Bảng điểm KPI',
-      label: '1. Bảng tính điểm cá nhân',
-      subtitle: 'Bản tự đánh giá, chấm điểm và xếp loại quý / năm (30đ chung + 70đ KPI)',
-    },
-    {
-      id: 'mau05',
-      code: 'Mẫu 05',
-      label: '2. Biểu thống kê sản phẩm (Mẫu 05)',
-      subtitle: 'Phụ lục thống kê khối lượng, chất lượng, tiến độ sản phẩm công việc cả năm',
-    },
-  ];
+  const track = profile.evaluationTrack || 'both';
+  const partyTpl =
+    profile.partyTemplateType ||
+    (profile.templateType === '02A' ? '02A' : '02B');
+  const regLabel =
+    profile.govRegulationMode === 'custom_agency' && profile.customAgencyRegulation?.docNumber
+      ? `Theo Quy chế cơ quan (${profile.customAgencyRegulation.docNumber})`
+      : profile.governanceType === 'public_service_center'
+      ? 'Phụ lục II NĐ 233/2026/NĐ-CP'
+      : 'Theo Quy chế Cơ quan / Đơn vị';
 
-  if (profile.templateType === '02A') {
-    tabs.push({
-      id: '02A',
-      code: 'Mẫu 02A',
-      label: '3. Bản kiểm điểm cá nhân (Mẫu 02A)',
-      subtitle: 'Dành cho cán bộ lãnh đạo, quản lý (Theo Hướng dẫn 02 & Quy định 366)',
-    });
-  } else if (profile.templateType === '02B') {
-    tabs.push({
-      id: '02B',
-      code: 'Mẫu 02B',
-      label: '3. Bản kiểm điểm đảng viên (Mẫu 02B)',
-      subtitle: 'Dành cho đảng viên không giữ chức vụ lãnh đạo, quản lý',
-    });
+  const tabs: AllowedFormTab[] = [];
+
+  // 1. NHÓM MẪU CHÍNH QUYỀN / CƠ QUAN (Chính quyền chấm Chính quyền)
+  if (track === 'both' || track === 'gov_only') {
+    tabs.push(
+      {
+        id: 'public_service_eval',
+        code: 'Phiếu Đánh giá Cơ quan',
+        label: `🏛️ Phiếu Đánh giá & Xếp loại Chính quyền (${regLabel})`,
+        subtitle:
+          'Phiếu chấm điểm & xếp loại chất lượng bên Chính quyền / Cơ quan theo Quy chế đơn vị hoặc NĐ 233/2026/NĐ-CP',
+        trackGroup: 'gov',
+      },
+      {
+        id: '02D',
+        code: 'Bản Kiểm điểm Cơ quan (02D)',
+        label: '🏛️ Bản Tự Kiểm điểm Cá nhân — Chính quyền / Cơ quan (Mẫu 02D)',
+        subtitle:
+          'Bản tự kiểm điểm công chức, viên chức, người lao động về thực hiện nhiệm vụ chuyên môn tại cơ quan',
+        trackGroup: 'gov',
+      },
+      {
+        id: 'mau05',
+        code: 'Mẫu 05 (Thống kê KPI)',
+        label: '🏛️ Biểu thống kê sản phẩm & Điểm KPI (Mẫu 05)',
+        subtitle: 'Phụ lục thống kê khối lượng, chất lượng, tiến độ sản phẩm công việc chuyên môn',
+        trackGroup: 'gov',
+      },
+      {
+        id: 'scorecard',
+        code: 'Bảng điểm chi tiết',
+        label: '🏛️ Bảng tính điểm chi tiết cá nhân',
+        subtitle: 'Bảng chấm điểm chi tiết Tiêu chí chung + Kết quả KPI theo Quy chế cơ quan',
+        trackGroup: 'gov',
+      }
+    );
   } else {
-    tabs.push({
-      id: '02D',
-      code: 'Mẫu 02D',
-      label: '3. Bản kiểm điểm công chức, viên chức (Mẫu 02D)',
-      subtitle: 'Dành cho công chức, viên chức không phải là đảng viên (ngoài Đảng)',
-    });
+    // Nếu chỉ xét Đảng thì vẫn cho phép xem Bảng điểm & Mẫu 05 làm phụ lục minh chứng
+    tabs.push(
+      {
+        id: 'scorecard',
+        code: 'Bảng điểm KPI',
+        label: '1. Bảng tính điểm cá nhân',
+        subtitle: 'Bản tự đánh giá, chấm điểm và xếp loại quý / năm',
+        trackGroup: 'gov',
+      },
+      {
+        id: 'mau05',
+        code: 'Mẫu 05',
+        label: '2. Biểu thống kê sản phẩm (Mẫu 05)',
+        subtitle: 'Phụ lục thống kê khối lượng, chất lượng, tiến độ sản phẩm công việc cả năm',
+        trackGroup: 'gov',
+      }
+    );
+  }
+
+  // 2. NHÓM MẪU BÊN ĐẢNG — CHI BỘ / ĐẢNG ỦY (Đảng chấm Đảng)
+  if (track === 'both' || track === 'party_only') {
+    if (partyTpl === '02A') {
+      tabs.push({
+        id: '02A',
+        code: 'Mẫu 02A (Đảng - Lãnh đạo)',
+        label: '🚩 Bản kiểm điểm Đảng viên giữ chức vụ Lãnh đạo, quản lý (Mẫu 02A)',
+        subtitle: 'Dành cho Đảng viên giữ chức vụ lãnh đạo, quản lý kiểm điểm tại Chi bộ / Đảng ủy (Quy định 366-QĐ/TW)',
+        trackGroup: 'party',
+      });
+    } else {
+      tabs.push({
+        id: '02B',
+        code: 'Mẫu 02B (Đảng viên)',
+        label: '🚩 Bản kiểm điểm Đảng viên không giữ chức vụ quản lý (Mẫu 02B)',
+        subtitle: 'Dành cho Đảng viên sinh hoạt tại Chi bộ (Quy định 366-QĐ/TW & Hướng dẫn 02)',
+        trackGroup: 'party',
+      });
+    }
   }
 
   if (profile.hasConcurrentRole) {
     tabs.push({
       id: '02C',
-      code: 'Mẫu 02C',
-      label: '4. Mẫu 02C (Kiêm nhiệm)',
+      code: 'Mẫu 02C (Kiêm nhiệm)',
+      label: '🚩 Mẫu 02C (Đánh giá nơi giữ chức vụ kiêm nhiệm)',
       subtitle: 'Bản nhận xét, đánh giá tại nơi giữ chức vụ kiêm nhiệm',
+      trackGroup: 'party',
     });
   }
 
-  if (profile.governanceType === 'public_service_center') {
-    tabs.push({
-      id: 'public_service_eval',
-      code: 'Phiếu ĐG Viên chức & NLĐ',
-      label: `${tabs.length + 1}. Phiếu ĐG Viên chức (Quy chế TT Dịch vụ tổng hợp)`,
-      subtitle:
-        'Phiếu đánh giá, xếp loại Viên chức & NLĐ theo Quy chế riêng của Đơn vị sự nghiệp công lập',
-    });
-  }
-
+  // 3. NHÓM MẪU TẬP THỂ & BIÊN BẢN HỌP
   tabs.push(
     {
       id: 'mau01',
       code: 'Mẫu 01 (Tập thể)',
-      label: `${tabs.length + 1}. Mẫu 01 (Kiểm điểm Tập thể)`,
+      label: '📋 Mẫu 01 (Kiểm điểm Tập thể)',
       subtitle: 'Bản kiểm điểm, tự đánh giá, xếp loại của Tập thể Lãnh đạo, Quản lý',
+      trackGroup: 'collective',
     },
     {
       id: 'minutes',
       code: 'Biên bản họp',
-      label: `${tabs.length + 2}. Biên bản họp & Kiểm phiếu`,
+      label: '📋 Biên bản họp & Kiểm phiếu',
       subtitle: 'Biên bản họp Chi bộ / Cơ quan kiểm điểm và bỏ phiếu tín nhiệm cuối năm',
+      trackGroup: 'collective',
     }
   );
 
@@ -847,8 +1053,28 @@ export function calculatePublicServiceEvaluation(
   totalScore: number,
   kpiPercentage: number,
   citizenSatisfactionRate: number,
-  baseClassification: ClassificationLevel
+  baseClassification: ClassificationLevel,
+  isCitizenFacingPosition = true
 ): PublicServiceEvaluationResult {
+  if (!isCitizenFacingPosition) {
+    // Vị trí chuyên môn nội bộ (KPH - Không phát sinh tiếp dân): không bắt buộc nhập %, không hạ bậc vì chỉ số hài lòng
+    return {
+      effectiveClassification: baseClassification,
+      bonusCoefficient:
+        baseClassification === 'Hoàn thành xuất sắc nhiệm vụ'
+          ? 1.5
+          : baseClassification === 'Hoàn thành tốt nhiệm vụ'
+          ? 1.2
+          : baseClassification === 'Hoàn thành nhiệm vụ'
+          ? 1.0
+          : 0,
+      satisfactionRate: 100,
+      satisfactionQualifiedForExcellence: true,
+      autonomyNote:
+        'Vị trí chuyên môn nội bộ (KPH — Không phát sinh tiếp dân): Xếp loại trực tiếp theo kết quả thực hiện nhiệm vụ theo Nghị định số 233/2026/NĐ-CP ngày 26/6/2026 của Chính phủ.',
+    };
+  }
+
   const cleanSatisfaction = Math.min(100, Math.max(0, Number(citizenSatisfactionRate) || 0));
   const satisfactionQualifiedForExcellence = cleanSatisfaction >= 95;
 
@@ -867,19 +1093,19 @@ export function calculatePublicServiceEvaluation(
   }
 
   let bonusCoefficient = 1.0;
-  let autonomyNote = 'Hưởng hệ số thu nhập tăng thêm 1,0x theo Quy chế chi tiêu nội bộ Trung tâm.';
+  let autonomyNote = 'Xếp loại Hoàn thành nhiệm vụ theo Nghị định số 233/2026/NĐ-CP ngày 26/6/2026.';
 
   if (effectiveClassification === 'Hoàn thành xuất sắc nhiệm vụ') {
     bonusCoefficient = 1.5;
     autonomyNote =
-      'Đạt chuẩn Xuất sắc & Hài lòng người dân ≥ 95%: Hưởng hệ số thu nhập tăng thêm tối đa 1,5x (Nghị định 60/2021/NĐ-CP).';
+      'Đạt chuẩn Hoàn thành xuất sắc nhiệm vụ theo Điều 12 Nghị định số 233/2026/NĐ-CP ngày 26/6/2026.';
   } else if (effectiveClassification === 'Hoàn thành tốt nhiệm vụ') {
     bonusCoefficient = 1.2;
     autonomyNote =
-      'Đạt mức Hoàn thành tốt theo Quy chế Trung tâm: Hưởng hệ số thu nhập tăng thêm 1,2x.';
+      'Đạt mức Hoàn thành tốt nhiệm vụ theo Điều 12 Nghị định số 233/2026/NĐ-CP ngày 26/6/2026.';
   } else if (effectiveClassification === 'Không hoàn thành nhiệm vụ') {
     bonusCoefficient = 0;
-    autonomyNote = 'Không đủ điều kiện hưởng quỹ thu nhập tăng thêm cuối năm.';
+    autonomyNote = 'Mức Không hoàn thành nhiệm vụ theo Điều 12 Nghị định số 233/2026/NĐ-CP.';
   }
 
   return {
@@ -983,6 +1209,10 @@ export function extractAdministrativeDocumentOcr(
     lower.includes('ttdvth') ||
     lower.includes('sự nghiệp') ||
     lower.includes('viên chức') ||
+    lower.includes('233/2026') ||
+    lower.includes('233-ndcp') ||
+    lower.includes('trường') ||
+    lower.includes('giáo viên') ||
     lower.includes('quy chế') ||
     lower.includes('quy_che')
   ) {
@@ -1057,17 +1287,17 @@ export function extractAdministrativeDocumentOcr(
   let extractedTasks: OcrExtractionResult['extractedTasks'] = [];
 
   if (governanceScope === 'public_service_center') {
-    summaryExcerpt = `Văn bản ${docNumber} ban hành ngày ${issuedDate.split('-').reverse().join('/')}: Quy chế đánh giá, xếp loại chất lượng Viên chức và Người lao động tại Trung tâm Dịch vụ tổng hợp (Đơn vị sự nghiệp công lập) theo định mức sản phẩm dịch vụ công và mức độ hài lòng của người dân/doanh nghiệp.`;
+    summaryExcerpt = `Văn bản ${docNumber} ban hành ngày ${issuedDate.split('-').reverse().join('/')}: Quy chế đánh giá, xếp loại chất lượng Viên chức và Người lao động tại Đơn vị sự nghiệp công lập theo Nghị định số 233/2026/NĐ-CP ngày 26/6/2026 của Chính phủ (Thang điểm 100: Tiêu chí chung tối đa 30 điểm theo Phụ lục I + Kết quả thực hiện nhiệm vụ tối đa 70 điểm theo Điều 11).`;
     extractedTasks = [
       {
-        taskTitle: 'Thực hiện cung ứng dịch vụ sự nghiệp công & Vận hành hạ tầng kỹ thuật địa phương theo Quy chế Trung tâm',
-        productName: 'Hồ sơ nghiệm thu dịch vụ sự nghiệp công đạt chuẩn',
+        taskTitle: 'Thực hiện nhiệm vụ chuyên môn, cung ứng dịch vụ sự nghiệp công theo Hợp đồng làm việc và Kế hoạch năm của đơn vị (NĐ 233/2026/NĐ-CP)',
+        productName: 'Hồ sơ nghiệm thu sản phẩm chuyên môn / dịch vụ sự nghiệp công đạt chuẩn',
         unitName: 'Hồ sơ/Đợt',
         defaultWeight: 2.0,
       },
       {
-        taskTitle: 'Đảm bảo chỉ số hài lòng của tổ chức, cá nhân sử dụng dịch vụ tại Trung tâm Dịch vụ tổng hợp (≥ 95%)',
-        productName: 'Báo cáo khảo sát hài lòng & biên bản nghiệm thu',
+        taskTitle: 'Ứng dụng công nghệ thông tin, chuyển đổi số và cải tiến quy trình nghiệp vụ tại đơn vị sự nghiệp công lập',
+        productName: 'Báo cáo kết quả thực hiện nhiệm vụ định kỳ & sản phẩm số hóa',
         unitName: 'Báo cáo',
         defaultWeight: 1.5,
       },

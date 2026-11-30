@@ -22,6 +22,7 @@ import {
   calculateTaskCriteriaAverage,
   calculateWeightedQuarterKpi,
   extractAdministrativeDocumentOcr,
+  getQuarterPeriodLabels,
   formatVnNumber,
   type KpiTask,
   type QuarterCode,
@@ -46,6 +47,7 @@ interface PersonalTasksTabProps {
   legalBasisDocs?: LegalBasisDocument[];
   onAddLegalBasisDoc?: (doc: LegalBasisDocument) => void;
   onNavigateNextStep?: () => void;
+  evaluationCycleType?: 'calendar_year' | 'school_year';
 }
 
 const CRITERIA_OPTIONS = [
@@ -63,8 +65,8 @@ const WEIGHT_OPTIONS = [
 
 const GOVERNANCE_LABELS: Record<UnitGovernanceType, string> = {
   party_org: 'Khối Đảng - Đoàn thể (QĐ 366-QĐ/TW)',
-  state_admin: 'Hành chính Nhà nước (NĐ 90/2020 & QĐ 366)',
-  public_service_center: 'Đơn vị Sự nghiệp công lập — Trung tâm Dịch vụ tổng hợp',
+  state_admin: 'Hành chính Nhà nước (QĐ 366 & Hướng dẫn 02)',
+  public_service_center: 'Đơn vị Sự nghiệp công lập (Nghị định 233/2026/NĐ-CP)',
 };
 
 export const PersonalTasksTab: React.FC<PersonalTasksTabProps> = ({
@@ -81,8 +83,13 @@ export const PersonalTasksTab: React.FC<PersonalTasksTabProps> = ({
   legalBasisDocs = [],
   onAddLegalBasisDoc,
   onNavigateNextStep,
+  evaluationCycleType = 'calendar_year',
 }) => {
   const kpiMax = activeRegulation?.kpiMaxScore ?? 70;
+  const periodLabels = getQuarterPeriodLabels(
+    evaluationCycleType,
+    activeRegulation?.evaluationYear ?? 2026
+  );
   const [quarterFilter, setQuarterFilter] = useState<'ALL' | QuarterCode>('ALL');
   const [rolloverQuarter, setRolloverQuarter] = useState<QuarterCode>('Q1');
   const [rolloverYear, setRolloverYear] = useState<number>(
@@ -812,7 +819,7 @@ export const PersonalTasksTab: React.FC<PersonalTasksTabProps> = ({
                   : 'text-slate-700 hover:text-slate-900'
               }`}
             >
-              {q === 'ALL' ? 'Tất cả' : `Quý ${q.replace('Q', '')}`}
+              {q === 'ALL' ? 'Tất cả kỳ' : periodLabels[q].shortLabel}
             </button>
           ))}
         </div>

@@ -7,15 +7,13 @@ import {
   UserCheck,
   Briefcase,
   User,
-  History,
-  Sliders,
   Menu,
   X,
   Users,
-  Building2,
   HelpCircle,
   CheckCircle2,
   ShieldCheck,
+  Lock,
 } from 'lucide-react';
 import {
   calculateWeightedQuarterKpi,
@@ -47,10 +45,12 @@ import {
 } from './utils/kpiEngine';
 import {
   INITIAL_USER_PROFILE,
+  EMPTY_INITIAL_USER_PROFILE,
   INITIAL_KPI_TASKS,
   INITIAL_GENERAL_CRITERIA,
   INITIAL_QUARTER_RECORDS,
   INITIAL_SELF_REVIEW,
+  EMPTY_INITIAL_SELF_REVIEW,
   INITIAL_JOB_POSITIONS,
   INITIAL_APPROVAL_QUEUE,
   INITIAL_HISTORICAL_ARCHIVE,
@@ -74,7 +74,6 @@ import { OfflineIndicator } from './components/DesktopInstallerModal';
 import { SectorOnboardingModal } from './components/SectorOnboardingModal';
 import { AuthorSecurityModal } from './components/AuthorSecurityModal';
 import {
-  CommandKSearchButton,
   MorphingExportButton,
   UndoDeletePill,
 } from './components/LucianUiWidgets';
@@ -86,7 +85,7 @@ const ROLE_LABELS: Record<UserRole, string> = {
   admin: 'Quản trị hệ thống',
 };
 
-const STORAGE_KEY = 'ekpi_tankhai_state_v2';
+const STORAGE_KEY = 'ekpi_tankhai_clean_v3';
 
 function loadSavedState<T>(key: string, fallback: T): T {
   try {
@@ -100,24 +99,22 @@ function loadSavedState<T>(key: string, fallback: T): T {
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<NavTabId>('overview');
+  const [activeTab, setActiveTab] = useState<NavTabId>('profile');
   const [requestedFormDocId, setRequestedFormDocId] = useState<
     AllowedFormTab['id'] | undefined
   >(undefined);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
   const [currentRole, setCurrentRole] = useState<UserRole>(() =>
     loadSavedState('currentRole', 'director')
   );
 
-  // Core Application State with localStorage persistence on user's machine
+  // Core Application State with localStorage persistence on user's machine (starts clean & empty by default)
   const [profile, setProfile] = useState<UserProfile>(() =>
-    loadSavedState('profile', {
-      ...INITIAL_USER_PROFILE,
-      contractType: 'Hợp đồng lao động',
-    })
+    loadSavedState('profile', EMPTY_INITIAL_USER_PROFILE)
   );
   const [tasks, setTasks] = useState<KpiTask[]>(() =>
-    loadSavedState('tasks', INITIAL_KPI_TASKS)
+    loadSavedState('tasks', [])
   );
   const [generalCriteria, setGeneralCriteria] = useState<GeneralCriterion[]>(() =>
     loadSavedState('generalCriteria', INITIAL_GENERAL_CRITERIA)
@@ -126,10 +123,10 @@ export default function App() {
     loadSavedState('quarterRecords', INITIAL_QUARTER_RECORDS)
   );
   const [selfReview, setSelfReview] = useState<SelfReviewContent>(() =>
-    loadSavedState('selfReview', INITIAL_SELF_REVIEW)
+    loadSavedState('selfReview', EMPTY_INITIAL_SELF_REVIEW)
   );
   const [remediationPlan, setRemediationPlan] = useState<RemediationCommitmentItem[]>(() =>
-    loadSavedState('remediationPlan', INITIAL_REMEDIATION_COMMITMENTS)
+    loadSavedState('remediationPlan', [])
   );
   const [jobPositions, setJobPositions] = useState<JobPositionTemplate[]>(() =>
     loadSavedState('jobPositions', INITIAL_JOB_POSITIONS)
@@ -232,19 +229,31 @@ export default function App() {
     setTimeout(() => setToastMsg(''), 4500);
   };
 
-  // Real-time KPI & General Pillar Calculations driven by activeRegulation
+  // Real-time KPI & General Pillar Calculations driven by custom agency regulation or activeRegulation
+  const effectiveGeneralMax =
+    profile.govRegulationMode === 'custom_agency' &&
+    profile.customAgencyRegulation?.generalMaxScore
+      ? profile.customAgencyRegulation.generalMaxScore
+      : activeRegulation.generalMaxScore;
+
+  const effectiveKpiMax =
+    profile.govRegulationMode === 'custom_agency' &&
+    profile.customAgencyRegulation?.kpiMaxScore
+      ? profile.customAgencyRegulation.kpiMaxScore
+      : activeRegulation.kpiMaxScore;
+
   const kpiCalc = useMemo(
-    () => calculateWeightedQuarterKpi(tasks, activeRegulation.kpiMaxScore),
-    [tasks, activeRegulation.kpiMaxScore]
+    () => calculateWeightedQuarterKpi(tasks, effectiveKpiMax),
+    [tasks, effectiveKpiMax]
   );
 
   const generalCalc = useMemo(
     () =>
       calculateGeneralCriteriaScore(
         generalCriteria,
-        activeRegulation.generalMaxScore
+        effectiveGeneralMax
       ),
-    [generalCriteria, activeRegulation.generalMaxScore]
+    [generalCriteria, effectiveGeneralMax]
   );
 
   const totalScore = useMemo(
@@ -678,10 +687,73 @@ export default function App() {
     );
   };
 
-  // Ordered Step-by-Step Navigation Groups (Point 2)
+  // Sequential 4-Step Completion & Unlocking Logic
+  const step1Done = Boolean(
+    profile.fullName.trim() &&
+      profile.agencyName.trim() &&
+      (profile.govRole.trim() || profile.partyRole.trim())
+  );
+  const step2Done = step1Done && tasks.length > 0;
+  const step3Done = step2Done && Boolean(selfReview.advantages.trim());
+  const step4Done = step3Done;
+
+  const handleLoadSampleData = () => {
+    setProfile({
+      ...INITIAL_USER_PROFILE,
+      evaluationTrack: 'both',
+      govRegulationMode: 'custom_agency',
+      partyTemplateType: '02A',
+    });
+    setTasks(INITIAL_KPI_TASKS);
+    setSelfReview(INITIAL_SELF_REVIEW);
+    setRemediationPlan(INITIAL_REMEDIATION_COMMITMENTS);
+    showToast('✓ Đã nạp hồ sơ mẫu (Chính quyền chấm Chính quyền + Đảng chấm Đảng) để bạn tham khảo!');
+  };
+
+  const handleClearAllToBlank = () => {
+    setProfile(EMPTY_INITIAL_USER_PROFILE);
+    setTasks([]);
+    setSelfReview(EMPTY_INITIAL_SELF_REVIEW);
+    setRemediationPlan([]);
+    setActiveTab('profile');
+    showToast('✓ Đã làm trống toàn bộ dữ liệu để nhập hồ sơ mới từ Bước 1.');
+  };
+
+  const handleStepNavigate = (targetTab: NavTabId) => {
+    if (targetTab === 'tasks' && !step1Done) {
+      showToast(
+        '⚠️ Vui lòng hoàn thành Bước 1 (Nhập Họ tên, Tên đơn vị và Chức vụ) trước khi mở Bước 2!'
+      );
+      setActiveTab('profile');
+      return;
+    }
+    if (targetTab === 'self_eval' && !step2Done) {
+      showToast(
+        !step1Done
+          ? '⚠️ Vui lòng hoàn thành Bước 1 (Nhập Họ tên, Tên đơn vị và Chức vụ) trước!'
+          : '⚠️ Vui lòng hoàn thành Bước 2 (Thêm hoặc bóc tách ít nhất 1 đầu việc KPI) trước khi sang Bước 3!'
+      );
+      setActiveTab(!step1Done ? 'profile' : 'tasks');
+      return;
+    }
+    if (targetTab === 'forms' && !step3Done) {
+      showToast(
+        !step1Done
+          ? '⚠️ Vui lòng hoàn thành Bước 1 trước!'
+          : !step2Done
+          ? '⚠️ Vui lòng hoàn thành Bước 2 (Chấm điểm ít nhất 1 đầu việc KPI) trước!'
+          : '⚠️ Vui lòng hoàn thành Bước 3 (Điền nhận xét Ưu điểm tự kiểm điểm) trước khi mở Bước 4!'
+      );
+      setActiveTab(!step1Done ? 'profile' : !step2Done ? 'tasks' : 'self_eval');
+      return;
+    }
+    setActiveTab(targetTab);
+  };
+
+  // Simplified Step-by-Step Navigation Groups (Removed Kho lưu trữ & Cấu hình năm mới as requested)
   const navGroups: {
     groupTitle: string;
-    items: { id: NavTabId; label: string; icon: React.ReactNode; badge?: string }[];
+    items: { id: NavTabId; label: string; icon: React.ReactNode }[];
   }[] = [
     {
       groupTitle: 'QUY TRÌNH ĐÁNH GIÁ 4 BƯỚC',
@@ -689,28 +761,22 @@ export default function App() {
         {
           id: 'profile',
           label: 'Bước 1. Hồ sơ & Quy chế',
-          icon: <User className="w-4 h-4" />,
-          badge: profile.contractType?.includes('Hợp đồng lao động')
-            ? 'HĐLĐ'
-            : `Mẫu ${profile.templateType}`,
+          icon: <User className="w-3.5 h-3.5 shrink-0" />,
         },
         {
           id: 'tasks',
           label: 'Bước 2. Văn bản giao việc & KPI',
-          icon: <ClipboardList className="w-4 h-4" />,
-          badge: `${tasks.length} việc`,
+          icon: <ClipboardList className="w-3.5 h-3.5 shrink-0" />,
         },
         {
           id: 'self_eval',
           label: 'Bước 3. Tự đánh giá & Kiểm điểm',
-          icon: <CheckSquare className="w-4 h-4" />,
-          badge: `${formatVnNumber(totalScore, 0)}đ`,
+          icon: <CheckSquare className="w-3.5 h-3.5 shrink-0" />,
         },
         {
           id: 'forms',
           label: 'Bước 4. Xuất Mẫu biểu & In A4',
-          icon: <FileText className="w-4 h-4" />,
-          badge: `Mẫu ${profile.templateType}`,
+          icon: <FileText className="w-3.5 h-3.5 shrink-0" />,
         },
       ],
     },
@@ -720,41 +786,22 @@ export default function App() {
         {
           id: 'overview',
           label: 'Tổng quan & Bảng tiến độ',
-          icon: <LayoutDashboard className="w-4 h-4" />,
+          icon: <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />,
         },
         {
           id: 'positions',
           label: 'Định mức Vị trí việc làm',
-          icon: <Briefcase className="w-4 h-4" />,
+          icon: <Briefcase className="w-3.5 h-3.5 shrink-0" />,
         },
         {
           id: 'collective',
           label: 'Tổng hợp Excel Đơn vị & Thi đua',
-          icon: <Users className="w-4 h-4" />,
-          badge: `${activeRegulation.maxExcellenceQuotaPercent}% XS`,
+          icon: <Users className="w-3.5 h-3.5 shrink-0" />,
         },
         {
           id: 'approvals',
           label: 'Sổ Theo dõi Thẩm định & Ý kiến',
-          icon: <UserCheck className="w-4 h-4" />,
-          badge: `${approvals.length}`,
-        },
-      ],
-    },
-    {
-      groupTitle: 'LƯU TRỮ & CẤU HÌNH NĂM MỚI',
-      items: [
-        {
-          id: 'history',
-          label: 'Kho lưu trữ qua các năm',
-          icon: <History className="w-4 h-4" />,
-          badge: `${archiveItems.length} năm`,
-        },
-        {
-          id: 'admin',
-          label: 'Phiên bản Quy định Năm & CSDL',
-          icon: <Sliders className="w-4 h-4" />,
-          badge: activeRegulation.versionId,
+          icon: <UserCheck className="w-3.5 h-3.5 shrink-0" />,
         },
       ],
     },
@@ -763,14 +810,14 @@ export default function App() {
   const activeTabTitle: Record<NavTabId, string> = {
     profile: 'Bước 1: Thiết lập Hồ sơ cá nhân, Loại hình Hợp đồng & Quy chế Đơn vị',
     tasks: 'Bước 2: Văn bản Căn cứ Phân công Nhiệm vụ & Bảng Chấm điểm KPI (Mẫu 05)',
-    self_eval: `Bước 3: Tự đánh giá (${activeRegulation.generalMaxScore}/${activeRegulation.kpiMaxScore}đ), Tổng hợp 4 Quý & Kiểm điểm`,
-    forms: `Bước 4: Xuất Mẫu biểu chuẩn A4 (Mẫu ${profile.templateType}, Mẫu 05 & Phiếu ĐG) — Năm ${activeRegulation.evaluationYear}`,
-    overview: `Tổng quan KPI 4 Quý & Kiểm điểm Năm ${activeRegulation.evaluationYear}`,
+    self_eval: `Bước 3: Tự đánh giá (${activeRegulation.generalMaxScore}/${activeRegulation.kpiMaxScore}đ), Tổng hợp Kỳ & Kiểm điểm`,
+    forms: `Bước 4: Xuất Mẫu biểu chuẩn A4 (Mẫu ${profile.templateType}, Mẫu 05 & Phiếu XL Viên chức NĐ 233)`,
+    overview: `Tổng quan KPI & Kiểm điểm Năm ${activeRegulation.evaluationYear}`,
     positions: 'Danh mục Vị trí việc làm & Định mức chuẩn',
     approvals: 'Sổ Theo dõi Thẩm định, Ý kiến Lãnh đạo & Giải trình 2 chiều',
     collective: `Gộp File Excel (.XLS) Đơn vị, Khống chế ${activeRegulation.maxExcellenceQuotaPercent}% Xuất sắc & Họp Chi bộ`,
     history: 'Kho lưu trữ lịch sử đánh giá nhiều năm',
-    admin: `Cấu hình Phiên bản Quy định Năm (${activeRegulation.versionId}) & Sao lưu CSDL`,
+    admin: 'Cấu hình Hệ thống & Sao lưu CSDL',
   };
 
   return (
@@ -783,60 +830,81 @@ export default function App() {
         />
       )}
 
-      {/* Left Crimson Administrative Sidebar — Fixed Height, Independent Scroll, Profile Compact at Top (Point 3 & Point 4) */}
+      {/* Left Edge Hover Trigger Zone when Sidebar is Collapsed on Desktop */}
+      {!desktopSidebarOpen && (
+        <div
+          data-testid="sidebar-hover-edge"
+          onMouseEnter={() => setDesktopSidebarOpen(true)}
+          className="hidden lg:block fixed inset-y-0 left-0 z-40 w-2 bg-transparent hover:bg-[#7A1C24]/30 transition-colors no-print"
+          title="Rê chuột vào cạnh trái hoặc bấm nút 3 gạch (☰) để mở thanh menu"
+        />
+      )}
+
+      {/* Left Crimson Administrative Sidebar — Compact font, Default styling (no green completion tags here), Auto-collapses when interacting on the right */}
       <aside
-        className={`fixed lg:static inset-y-0 left-0 z-50 w-64 h-screen bg-[#541218] text-rose-50 flex flex-col overflow-hidden transition-transform duration-200 shrink-0 no-print ${
-          mobileSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
-        }`}
+        data-testid="left-sidebar"
+        className={`fixed lg:static inset-y-0 left-0 z-50 h-screen bg-[#541218] text-rose-50 flex flex-col overflow-hidden transition-all duration-200 shrink-0 no-print ${
+          mobileSidebarOpen ? 'translate-x-0 w-56' : '-translate-x-full lg:translate-x-0'
+        } ${desktopSidebarOpen ? 'lg:w-56' : 'lg:w-0 lg:border-r-0'}`}
       >
         {/* 1. Brand Header at Very Top */}
-        <div className="px-4 py-3.5 border-b border-white/10 flex items-center justify-between shrink-0">
+        <div className="px-3.5 py-3 border-b border-white/10 flex items-center justify-between shrink-0">
           <div>
-            <div className="flex items-center gap-2">
-              <span className="text-base font-extrabold tracking-tight text-white whitespace-nowrap">
+            <div className="flex items-center gap-1.5">
+              <span className="text-sm font-extrabold tracking-tight text-white whitespace-nowrap">
                 e-KPI TÂN KHAI
               </span>
               <span className="px-1.5 py-0.5 rounded bg-amber-400/20 border border-amber-300/40 text-[9px] font-extrabold text-amber-200 uppercase">
                 TP. Đồng Nai
               </span>
             </div>
-            <div className="text-[10px] text-rose-200/80 font-medium mt-0.5">
-              Phiên bản {activeRegulation.versionId} · Năm {activeRegulation.evaluationYear}
+            <div className="text-[10px] text-rose-200/80 font-medium mt-0.5 truncate">
+              NĐ 233/2026/NĐ-CP · QĐ 366-QĐ/TW
             </div>
           </div>
           <button
             type="button"
-            aria-label="Đóng menu"
-            onClick={() => setMobileSidebarOpen(false)}
-            className="lg:hidden text-rose-200 hover:text-white cursor-pointer"
+            aria-label="Thu gọn menu"
+            onClick={() => {
+              setMobileSidebarOpen(false);
+              setDesktopSidebarOpen(false);
+            }}
+            className="text-rose-200 hover:text-white p-1 rounded hover:bg-white/10 cursor-pointer"
+            title="Thu gọn bảng khung bên trái"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* 2. Compact Personal Profile Box moved right to the TOP of Sidebar (Point 3 & Point 4 — No Demo Switcher) */}
-        <div className="p-3.5 border-b border-white/10 bg-[#460E13] shrink-0 space-y-2">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-full bg-amber-500/20 border border-amber-300/40 flex items-center justify-center text-xs font-extrabold text-amber-200 shrink-0">
-              {profile.fullName
-                .split(' ')
-                .slice(-2)
-                .map((w) => w[0])
-                .join('')}
+        {/* 2. Compact Personal Profile Box at TOP of Sidebar */}
+        <div className="p-3 border-b border-white/10 bg-[#460E13] shrink-0 space-y-1.5">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-full bg-amber-500/20 border border-amber-300/40 flex items-center justify-center text-[11px] font-extrabold text-amber-200 shrink-0">
+              {profile.fullName.trim()
+                ? profile.fullName
+                    .trim()
+                    .split(' ')
+                    .slice(-2)
+                    .map((w) => w[0])
+                    .join('')
+                : 'TK'}
             </div>
             <div className="min-w-0 flex-1">
-              <div className="text-xs font-bold text-white truncate">{profile.fullName}</div>
-              <div className="text-[10.5px] text-rose-200/85 truncate">{profile.govRole}</div>
+              <div className="text-[11.5px] font-bold text-white truncate">
+                {profile.fullName.trim() || 'Chưa nhập họ tên'}
+              </div>
+              <div className="text-[10px] text-rose-200/85 truncate">
+                {profile.govRole.trim() || 'Chưa nhập chức vụ'}
+              </div>
               <div className="text-[10px] text-amber-300 font-mono truncate">
-                {profile.contractType || 'Hợp đồng lao động'} · {formatVnNumber(totalScore)}đ
+                {profile.contractType || 'Viên chức / HĐLĐ'}
               </div>
             </div>
           </div>
 
-          <div className="flex items-center justify-between pt-1.5 border-t border-white/10 text-[10.5px]">
-            <span className="text-emerald-300 font-semibold flex items-center gap-1">
-              <CheckCircle2 className="w-3 h-3" />
-              Đã lưu máy ({lastAutoSaveTime})
+          <div className="flex items-center justify-between pt-1 border-t border-white/10 text-[10px]">
+            <span className="text-rose-200/90 font-medium truncate">
+              Đã lưu ({lastAutoSaveTime})
             </span>
             <button
               type="button"
@@ -846,19 +914,19 @@ export default function App() {
               }}
               className="text-amber-200 hover:text-white font-bold underline cursor-pointer"
             >
-              Sửa hồ sơ →
+              Hồ sơ →
             </button>
           </div>
         </div>
 
-        {/* 3. Scrollable Step-by-Step Navigation Tabs */}
+        {/* 3. Scrollable Navigation Tabs (Small text, default clean style without green completion badges) */}
         <nav
           aria-label="Điều hướng chính"
-          className="flex-1 overflow-y-auto p-3 space-y-4"
+          className="flex-1 overflow-y-auto p-2.5 space-y-3.5"
         >
           {navGroups.map((group) => (
             <div key={group.groupTitle} className="space-y-1">
-              <div className="px-2.5 text-[10px] font-bold tracking-wider text-rose-300/75 uppercase">
+              <div className="px-2 text-[9.5px] font-bold tracking-wider text-rose-300/75 uppercase">
                 {group.groupTitle}
               </div>
               {group.items.map((item) => {
@@ -869,24 +937,19 @@ export default function App() {
                     type="button"
                     data-testid={`nav-${item.id}`}
                     onClick={() => {
-                      setActiveTab(item.id);
+                      handleStepNavigate(item.id);
                       setMobileSidebarOpen(false);
                     }}
-                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-[11.5px] font-semibold transition-colors cursor-pointer ${
                       isActive
                         ? 'bg-[#821D26] text-white shadow-xs border border-white/15'
                         : 'text-rose-100/85 hover:bg-white/10 hover:text-white'
                     }`}
                   >
-                    <div className="flex items-center gap-2.5 truncate">
+                    <div className="flex items-center gap-2 truncate">
                       {item.icon}
                       <span className="truncate">{item.label}</span>
                     </div>
-                    {item.badge && (
-                      <span className="text-[10px] font-mono text-amber-200 shrink-0 ml-1">
-                        {item.badge}
-                      </span>
-                    )}
                   </button>
                 );
               })}
@@ -895,10 +958,10 @@ export default function App() {
         </nav>
 
         {/* 4. Compact Security & Author Footer at Bottom of Sidebar (Dev by TQD) */}
-        <div className="px-3.5 py-2.5 border-t border-white/10 bg-[#3B0B10] text-[10.5px] text-rose-200/90 flex items-center justify-between gap-2 shrink-0">
+        <div className="px-3 py-2 border-t border-white/10 bg-[#3B0B10] text-[10px] text-rose-200/90 flex items-center justify-between gap-2 shrink-0">
           <span className="inline-flex items-center gap-1 truncate font-semibold text-emerald-300">
-            <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-            Bảo mật Cục bộ 100%
+            <ShieldCheck className="w-3 h-3 shrink-0" />
+            Bảo mật Cục bộ
           </span>
           <button
             type="button"
@@ -911,23 +974,31 @@ export default function App() {
         </div>
       </aside>
 
-      {/* Main Content Area — Fixed Header + Independently Scrollable Content Viewport (Point 3) */}
+      {/* Main Content Area — Fixed Header + Independently Scrollable Content Viewport */}
       <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden print:h-auto print:overflow-visible">
-        {/* Top Workspace Header */}
-        <header className="bg-white border-b border-slate-200/90 px-4 sm:px-8 py-3 flex items-center justify-between gap-4 shrink-0 no-print">
-          {/* Left Zone: Mobile toggle + Breadcrumb */}
+        {/* Top Workspace Header (Simplified: Hamburger 3-bar button on left, NO Top Author button, NO Command-K Quick Search) */}
+        <header className="bg-white border-b border-slate-200/90 px-4 sm:px-8 py-2.5 flex items-center justify-between gap-4 shrink-0 no-print">
+          {/* Left Zone: 3-bar Hamburger toggle (both desktop & mobile) + Breadcrumb */}
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
-              aria-label="Mở menu điều hướng"
-              onClick={() => setMobileSidebarOpen(true)}
-              className="lg:hidden p-1.5 text-slate-600 hover:text-slate-900 rounded-lg border border-slate-200 cursor-pointer"
+              data-testid="toggle-sidebar-hamburger-btn"
+              aria-label="Mở hoặc thu gọn bảng khung bên trái"
+              onClick={() => {
+                if (window.innerWidth < 1024) {
+                  setMobileSidebarOpen(!mobileSidebarOpen);
+                } else {
+                  setDesktopSidebarOpen(!desktopSidebarOpen);
+                }
+              }}
+              className="p-2 text-slate-700 hover:text-[#7A1C24] hover:bg-rose-50 rounded-lg border border-slate-300 transition-colors cursor-pointer shrink-0"
+              title="Bấm dấu 3 gạch để Mở / Thu gọn bảng menu bên trái"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <div className="flex items-center gap-2 text-xs text-slate-500 truncate">
-              <span className="font-semibold text-slate-700 whitespace-nowrap">
-                {profile.agencyName}
+            <div className="flex items-center gap-2 text-sm text-slate-600 truncate">
+              <span className="font-bold text-slate-800 whitespace-nowrap">
+                {profile.agencyName || 'Phường Tân Khai, TP. Đồng Nai'}
               </span>
               <span aria-hidden="true">/</span>
               <span className="font-bold text-[#7A1C24] truncate">
@@ -936,26 +1007,9 @@ export default function App() {
             </div>
           </div>
 
-          {/* Right Zone: Primary action buttons + Command-K Search + Morphing Excel Export */}
+          {/* Right Zone: Simplified primary actions (Lưu Hồ sơ Excel, Hướng dẫn 4 bước, In Mẫu) */}
           <div className="flex items-center gap-2 shrink-0">
-            <CommandKSearchButton
-              tasks={tasks}
-              templateType={profile.templateType}
-              onNavigateTab={setActiveTab}
-              onExportExcel={handleExportDatabaseJson}
-              onOpenSecurityModal={() => setAuthorSecurityOpen(true)}
-              onOpenGuideModal={() => handleOpenSectorModal('guide')}
-            />
             <MorphingExportButton onClick={handleExportDatabaseJson} />
-            <button
-              type="button"
-              data-testid="topbar-author-security-btn"
-              onClick={() => setAuthorSecurityOpen(true)}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-700 bg-slate-100 border border-slate-300 rounded-lg hover:bg-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
-              <span>Bảo mật & Tác giả (Dev by TQD)</span>
-            </button>
             <button
               type="button"
               data-testid="topbar-open-guide-btn"
@@ -969,7 +1023,7 @@ export default function App() {
               type="button"
               onClick={() => {
                 setRequestedFormDocId(profile.templateType);
-                setActiveTab('forms');
+                handleStepNavigate('forms');
               }}
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-[#7A1C24] rounded-lg hover:bg-[#61151C] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
@@ -979,130 +1033,11 @@ export default function App() {
           </div>
         </header>
 
-        {/* Global 3-Sector Quick Switcher + Annual Regulation Version Switcher Bar */}
-        <div
-          data-testid="global-sector-switcher-bar"
-          className="bg-slate-900 text-slate-100 px-4 sm:px-8 py-2 flex flex-wrap items-center justify-between gap-2 text-xs border-b border-slate-800 shrink-0 no-print"
-        >
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[11px] font-bold text-amber-300 uppercase tracking-wide">
-              Khối cơ quan:
-            </span>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(
-                [
-                  {
-                    id: 'party_org',
-                    label: '1. Khối Đảng - Đoàn thể',
-                  },
-                  {
-                    id: 'state_admin',
-                    label: '2. Khối Hành chính Nhà nước',
-                  },
-                  {
-                    id: 'public_service_center',
-                    label: '3. Khối Đơn vị Sự nghiệp công lập (Trường học · Trung tâm · Y tế)',
-                  },
-                ] as const
-              ).map((sec) => {
-                const isActive = (profile.governanceType || 'party_org') === sec.id;
-                return (
-                  <button
-                    key={sec.id}
-                    type="button"
-                    data-testid={`quick-sector-btn-${sec.id}`}
-                    onClick={() => {
-                      setProfile((prev) => ({
-                        ...prev,
-                        governanceType: sec.id,
-                        contractType:
-                          sec.id === 'public_service_center'
-                            ? prev.contractType?.includes('Hợp đồng')
-                              ? prev.contractType
-                              : 'Hợp đồng lao động'
-                            : prev.contractType || 'Hợp đồng lao động',
-                        legalBasisDocNumber:
-                          sec.id === 'public_service_center'
-                            ? prev.legalBasisDocNumber?.includes('SNCL') ||
-                              prev.legalBasisDocNumber?.includes('TTDVTH')
-                              ? prev.legalBasisDocNumber
-                              : 'QĐ-108/QĐ-TTDVTH'
-                            : sec.id === 'state_admin'
-                            ? 'QĐ-89/QĐ-UBND'
-                            : 'QĐ-15/QĐ-ĐU',
-                      }));
-                      showToast(
-                        `✓ Đã chuyển và lưu chế độ đánh giá sang: ${sec.label}`
-                      );
-                    }}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
-                      isActive
-                        ? 'bg-[#7A1C24] text-amber-200 border border-amber-300/40 shadow-xs'
-                        : 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white'
-                    }`}
-                  >
-                    {sec.label}
-                  </button>
-                );
-              })}
-              <button
-                type="button"
-                data-testid="topbar-open-sector-btn"
-                onClick={() => handleOpenSectorModal('sector')}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold text-amber-300 hover:text-white bg-slate-800/80 border border-slate-700 cursor-pointer"
-              >
-                <Building2 className="w-3 h-3" />
-                <span>Chi tiết Khối</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Quick Annual Regulation Version Switcher (v2026 / v2027) */}
-          <div className="flex items-center gap-2">
-            <label
-              htmlFor="topbar-regulation-version-select"
-              className="text-[11px] font-bold text-amber-300 whitespace-nowrap"
-            >
-              Quy định Năm:
-            </label>
-            <select
-              id="topbar-regulation-version-select"
-              data-testid="topbar-regulation-version-select"
-              value={activeRegulation.versionId}
-              onChange={(e) => {
-                const verId = e.target.value;
-                setActiveRegulationId(verId);
-                const found = regulationVersions.find((v) => v.versionId === verId);
-                if (found) {
-                  showToast(
-                    `✓ Đã áp dụng ${found.versionName} (Tỷ trọng ${found.generalMaxScore}/${found.kpiMaxScore} điểm)`
-                  );
-                }
-              }}
-              className="px-2 py-1 rounded bg-slate-800 border border-slate-700 text-[11px] font-bold text-white focus:outline-none cursor-pointer"
-            >
-              {regulationVersions.map((ver) => (
-                <option key={ver.versionId} value={ver.versionId}>
-                  {ver.versionId} · Năm {ver.evaluationYear} ({ver.generalMaxScore}/
-                  {ver.kpiMaxScore}đ — {ver.partyRegulationTitle})
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={() => setActiveTab('admin')}
-              className="text-[11px] font-bold text-amber-300 hover:text-white underline whitespace-nowrap cursor-pointer"
-            >
-              Tùy chỉnh Năm sau →
-            </button>
-          </div>
-        </div>
-
-        {/* Floating + Inline Global Save Toast Feedback (Point 1) */}
+        {/* Floating + Inline Global Save Toast Feedback */}
         {toastMsg && (
           <div
             data-testid="global-save-toast"
-            className="mx-4 sm:mx-8 mt-3 p-3.5 rounded-xl bg-emerald-50 border-2 border-emerald-500 text-xs font-bold text-emerald-950 flex items-center justify-between shadow-sm shrink-0 no-print"
+            className="mx-4 sm:mx-8 mt-3 p-3.5 rounded-xl bg-emerald-50 border-2 border-emerald-500 text-sm font-bold text-emerald-950 flex items-center justify-between shadow-sm shrink-0 no-print"
           >
             <div className="flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -1118,73 +1053,129 @@ export default function App() {
           </div>
         )}
 
-        {/* Active View Viewport — ONLY this area scrolls on mouse wheel (Point 3) */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-8 print:overflow-visible flex flex-col justify-between">
+        {/* Active View Viewport — Interacting here automatically collapses the left sidebar so the workspace is wider */}
+        <main
+          onPointerDown={() => {
+            if (desktopSidebarOpen) {
+              setDesktopSidebarOpen(false);
+            }
+          }}
+          className="flex-1 overflow-y-auto p-4 sm:p-8 print:overflow-visible flex flex-col justify-between"
+        >
           <div className="max-w-7xl w-full mx-auto space-y-5">
-            {/* Interactive 4-Step Workflow Progress Bar (Streamlines 4-Step Process from Any Screen) */}
+            {/* Interactive 4-Step Workflow Progress Bar — Sequential Unlocking & Turns GREEN only when a step is completed */}
             <div
               data-testid="workflow-4step-stepper"
               className="bg-white border border-slate-200/90 rounded-xl p-2.5 shadow-2xs flex flex-wrap items-center justify-between gap-2 no-print"
             >
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 flex-1">
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 flex-1">
                 {(
                   [
                     {
                       id: 'profile',
                       step: 'Bước 1/4',
                       title: 'Hồ sơ & Quy chế',
-                      meta: profile.contractType || 'Hợp đồng lao động',
+                      meta: step1Done
+                        ? profile.fullName
+                        : 'Chưa nhập hồ sơ (*)',
+                      done: step1Done,
+                      unlocked: true,
                     },
                     {
                       id: 'tasks',
                       step: 'Bước 2/4',
                       title: 'Giao việc & KPI (Mẫu 05)',
-                      meta: `${tasks.length} đầu việc (${formatVnNumber(kpiCalc.kpiPercentage)}%)`,
+                      meta: step2Done
+                        ? `${tasks.length} đầu việc (${formatVnNumber(kpiCalc.kpiPercentage)}%)`
+                        : 'Chưa có đầu việc',
+                      done: step2Done,
+                      unlocked: step1Done,
                     },
                     {
                       id: 'self_eval',
                       step: 'Bước 3/4',
                       title: 'Tự đánh giá & Kiểm điểm',
-                      meta: `${formatVnNumber(totalScore)}/100 điểm`,
+                      meta: step3Done
+                        ? `${formatVnNumber(totalScore)}/100 điểm`
+                        : 'Chưa tự kiểm điểm',
+                      done: step3Done,
+                      unlocked: step2Done,
                     },
                     {
                       id: 'forms',
                       step: 'Bước 4/4',
                       title: 'Xuất Mẫu A4 & Word (.DOC)',
-                      meta: `Mẫu ${profile.templateType} · Mẫu 05`,
+                      meta: step4Done
+                        ? `Mẫu ${profile.templateType} · NĐ 233`
+                        : 'Hoàn tất Bước 3 để mở',
+                      done: step4Done,
+                      unlocked: step3Done,
                     },
                   ] as const
                 ).map((st) => {
                   const isCurrent = activeTab === st.id;
+                  const isDone = st.done;
+                  const isUnlocked = st.unlocked;
+
+                  let cardStyle =
+                    'bg-slate-50/90 text-slate-500 border-slate-200/90 hover:bg-slate-100';
+                  if (isDone && isCurrent) {
+                    cardStyle =
+                      'bg-emerald-600 text-white border-2 border-emerald-700 shadow-xs';
+                  } else if (isDone) {
+                    cardStyle =
+                      'bg-emerald-50 text-emerald-950 border-2 border-emerald-500 hover:bg-emerald-100/80 shadow-2xs';
+                  } else if (isCurrent) {
+                    cardStyle =
+                      'bg-[#7A1C24] text-white border-2 border-[#7A1C24] shadow-xs';
+                  }
+
                   return (
                     <button
                       key={st.id}
                       type="button"
                       data-testid={`stepper-btn-${st.id}`}
-                      onClick={() => setActiveTab(st.id)}
-                      className={`text-left px-3 py-2 rounded-lg border transition-all cursor-pointer ${
-                        isCurrent
-                          ? 'bg-[#7A1C24] text-white border-[#7A1C24] shadow-xs'
-                          : 'bg-slate-50/80 hover:bg-rose-50/60 text-slate-800 border-slate-200/90'
-                      }`}
+                      data-step-done={isDone ? 'true' : 'false'}
+                      data-step-unlocked={isUnlocked ? 'true' : 'false'}
+                      onClick={() => handleStepNavigate(st.id)}
+                      className={`text-left px-3.5 py-2.5 rounded-lg border transition-all cursor-pointer ${cardStyle}`}
                     >
                       <div className="flex items-center justify-between gap-1">
                         <span
-                          className={`text-[10px] font-extrabold uppercase ${
-                            isCurrent ? 'text-amber-200' : 'text-[#7A1C24]'
+                          className={`text-xs font-extrabold uppercase flex items-center gap-1 ${
+                            isDone && isCurrent
+                              ? 'text-emerald-100'
+                              : isDone
+                              ? 'text-emerald-800'
+                              : isCurrent
+                              ? 'text-amber-200'
+                              : 'text-slate-600'
                           }`}
                         >
-                          {st.step}
+                          {isDone ? (
+                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                          ) : !isUnlocked ? (
+                            <Lock className="w-3 h-3 shrink-0" />
+                          ) : null}
+                          <span>
+                            {st.step} {isDone ? '· ĐÃ XONG ✓' : ''}
+                          </span>
                         </span>
                         <span
-                          className={`text-[10px] font-mono font-bold truncate ${
-                            isCurrent ? 'text-rose-100' : 'text-slate-500'
+                          className={`text-xs font-mono font-bold truncate ${
+                            isDone && isCurrent
+                              ? 'text-white'
+                              : isDone
+                              ? 'text-emerald-800'
+                              : isCurrent
+                              ? 'text-rose-100'
+                              : 'text-slate-500'
                           }`}
                         >
                           {st.meta}
                         </span>
                       </div>
-                      <div className="text-xs font-extrabold truncate mt-0.5">{st.title}</div>
+                      <div className="text-sm font-extrabold truncate mt-0.5">{st.title}</div>
                     </button>
                   );
                 })}
@@ -1216,6 +1207,12 @@ export default function App() {
               <PersonalTasksTab
                 tasks={tasks}
                 activeRegulation={activeRegulation}
+                evaluationCycleType={
+                  profile.evaluationCycleType ||
+                  (profile.publicServiceSubtype === 'truong_hoc_giao_duc'
+                    ? 'school_year'
+                    : 'calendar_year')
+                }
                 onAddTask={handleAddTask}
                 onUpdateTask={handleUpdateTask}
                 onDeleteTask={handleDeleteTask}
@@ -1231,7 +1228,7 @@ export default function App() {
                     `✓ Đã lưu văn bản căn cứ "${newDoc.docNumber}" (${newDoc.extractedTasks.length} nhiệm vụ bóc tách) vào máy tính!`
                   );
                 }}
-                onNavigateNextStep={() => setActiveTab('self_eval')}
+                onNavigateNextStep={() => handleStepNavigate('self_eval')}
               />
             )}
 
@@ -1269,7 +1266,7 @@ export default function App() {
                 onOpenSectorModal={handleOpenSectorModal}
                 onProceedToForms={() => {
                   setRequestedFormDocId(profile.templateType);
-                  setActiveTab('forms');
+                  handleStepNavigate('forms');
                 }}
               />
             )}
@@ -1356,13 +1353,26 @@ export default function App() {
                 profile={profile}
                 jobPositions={jobPositions}
                 onUpdateProfile={setProfile}
+                onApplyPositionNorms={() => {}}
                 onShowToast={showToast}
                 onExportBackupFile={handleExportDatabaseJson}
                 onImportBackupFile={handleImportDatabaseJson}
-                onNavigateNextStep={() => setActiveTab('tasks')}
-                onNavigateForms={() => {
-                  setRequestedFormDocId(profile.templateType);
-                  setActiveTab('forms');
+                onLoadSampleData={handleLoadSampleData}
+                onClearAllToBlank={handleClearAllToBlank}
+                onNavigateNextStep={() => handleStepNavigate('tasks')}
+                onApplyCustomRegulationWeights={(genMax, kpiMax, docNumber, title) => {
+                  setRegulationVersions((prev) =>
+                    prev.map((v) =>
+                      v.versionId === activeRegulation.versionId
+                        ? {
+                            ...v,
+                            generalMaxScore: genMax,
+                            kpiMaxScore: kpiMax,
+                            govRegulationTitle: `${docNumber} — ${title}`,
+                          }
+                        : v
+                    )
+                  );
                 }}
               />
             )}

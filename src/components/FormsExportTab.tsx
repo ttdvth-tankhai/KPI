@@ -67,16 +67,28 @@ export const FormsExportTab: React.FC<FormsExportTabProps> = ({
   const evalYear = activeRegulation?.evaluationYear ?? 2026;
   const partyRegTitle =
     activeRegulation?.partyRegulationTitle ?? 'Hướng dẫn 02 & Quy định 366-QĐ/TW';
-  const govRegTitle =
-    activeRegulation?.govRegulationTitle ?? 'Nghị định 90/2020/NĐ-CP & Công văn 2772';
+  const customReg = profile.customAgencyRegulation;
+  const isCustomAgencyReg = profile.govRegulationMode === 'custom_agency' && Boolean(customReg);
+  const govRegTitle = isCustomAgencyReg
+    ? `${customReg?.docNumber || '18/QĐ-UBND'} (${customReg?.title || 'Quy chế đánh giá của Cơ quan'})`
+    : profile.govRegulationMode === 'nd233_public_service'
+    ? 'Nghị định số 233/2026/NĐ-CP ngày 26/6/2026 của Chính phủ'
+    : activeRegulation?.govRegulationTitle ?? 'Quy chế đánh giá Cơ quan / Đơn vị';
   const signLocationAndDate =
     activeRegulation?.reportSignLocationAndDate ?? 'Tân Khai, ngày 26 tháng 12 năm 2026';
-  const genMax = activeRegulation?.generalMaxScore ?? 30;
-  const kpiMax = activeRegulation?.kpiMaxScore ?? 70;
+  const genMax = isCustomAgencyReg
+    ? customReg?.generalMaxScore ?? 30
+    : activeRegulation?.generalMaxScore ?? 30;
+  const kpiMax = isCustomAgencyReg
+    ? customReg?.kpiMaxScore ?? 70
+    : activeRegulation?.kpiMaxScore ?? 70;
   const allowedTabs = getAllowedFormsForProfile(profile);
-  const [activeDocId, setActiveDocId] = useState<AllowedFormTab['id']>(
-    initialDocId || profile.templateType
-  );
+  const defaultDocId: AllowedFormTab['id'] =
+    initialDocId ||
+    (profile.evaluationTrack === 'party_only'
+      ? profile.partyTemplateType || '02B'
+      : 'public_service_eval');
+  const [activeDocId, setActiveDocId] = useState<AllowedFormTab['id']>(defaultDocId);
   const [showAllReferenceTemplates, setShowAllReferenceTemplates] = useState(false);
   const [isDigitallySigned, setIsDigitallySigned] = useState(true);
   const [exportStatusMsg, setExportStatusMsg] = useState('');
@@ -88,71 +100,88 @@ export const FormsExportTab: React.FC<FormsExportTabProps> = ({
     }
   }, [initialDocId]);
 
-  // Ensure activeDocId is valid if user switched profile templateType
-  const effectiveDocId: AllowedFormTab['id'] =
-    !showAllReferenceTemplates &&
-    (activeDocId === '02A' || activeDocId === '02B' || activeDocId === '02D') &&
-    activeDocId !== profile.templateType
-      ? profile.templateType
-      : activeDocId;
+  const visibleTabs: AllowedFormTab[] = showAllReferenceTemplates
+    ? [
+        {
+          id: 'public_service_eval',
+          code: 'Phiếu Đánh giá Cơ quan',
+          label: `🏛️ 1. Phiếu Đánh giá & Xếp loại Chính quyền (${
+            isCustomAgencyReg ? customReg?.docNumber : 'NĐ 233 / Cơ quan'
+          })`,
+          subtitle: 'Phiếu đánh giá xếp loại bên Chính quyền / Cơ quan',
+          trackGroup: 'gov',
+        },
+        {
+          id: '02D',
+          code: 'Mẫu 02D (Cơ quan)',
+          label: '🏛️ 2. Bản Kiểm điểm Công chức / Viên chức Chính quyền (Mẫu 02D)',
+          subtitle: 'Bản tự kiểm điểm cá nhân bên Chính quyền / Cơ quan',
+          trackGroup: 'gov',
+        },
+        {
+          id: 'mau05',
+          code: 'Mẫu 05',
+          label: '🏛️ 3. Biểu thống kê sản phẩm & KPI (Mẫu 05)',
+          subtitle: 'Biểu thống kê sản phẩm đầu ra',
+          trackGroup: 'gov',
+        },
+        {
+          id: 'scorecard',
+          code: 'Bảng điểm KPI',
+          label: '🏛️ 4. Bảng tính điểm chi tiết cá nhân',
+          subtitle: 'Bảng chấm điểm chi tiết',
+          trackGroup: 'gov',
+        },
+        {
+          id: '02A',
+          code: 'Mẫu 02A (Đảng - Lãnh đạo)',
+          label: '🚩 5. Mẫu 02A — Bản kiểm điểm Đảng viên Lãnh đạo, quản lý',
+          subtitle: 'Mẫu kiểm điểm bên Đảng dành cho cán bộ lãnh đạo, quản lý',
+          trackGroup: 'party',
+        },
+        {
+          id: '02B',
+          code: 'Mẫu 02B (Đảng viên)',
+          label: '🚩 6. Mẫu 02B — Bản kiểm điểm Đảng viên không giữ chức vụ',
+          subtitle: 'Mẫu kiểm điểm bên Đảng dành cho Đảng viên tại Chi bộ',
+          trackGroup: 'party',
+        },
+        {
+          id: '02C',
+          code: 'Mẫu 02C',
+          label: '🚩 7. Mẫu 02C (Đánh giá nơi kiêm nhiệm)',
+          subtitle: 'Mẫu đánh giá chức vụ kiêm nhiệm',
+          trackGroup: 'party',
+        },
+        {
+          id: 'mau01',
+          code: 'Mẫu 01 Tập thể',
+          label: '📋 8. Mẫu 01 (Kiểm điểm Tập thể)',
+          subtitle: 'Bản kiểm điểm tập thể',
+          trackGroup: 'collective',
+        },
+        {
+          id: 'minutes',
+          code: 'Biên bản Họp',
+          label: '📋 9. Biên bản Họp & Kiểm phiếu',
+          subtitle: 'Biên bản họp kiểm điểm',
+          trackGroup: 'collective',
+        },
+      ]
+    : allowedTabs;
 
-  const visibleTabs: { id: AllowedFormTab['id']; code: string; label: string }[] =
-    showAllReferenceTemplates
-      ? [
-          {
-            id: 'scorecard',
-            code: 'Bảng điểm KPI',
-            label: '1. Bảng tính điểm cá nhân',
-          },
-          {
-            id: 'mau05',
-            code: 'Mẫu 05',
-            label: '2. Biểu thống kê sản phẩm (Mẫu 05)',
-          },
-          {
-            id: '02A',
-            code: 'Mẫu 02A',
-            label: '3. Mẫu 02A (Lãnh đạo, quản lý)',
-          },
-          {
-            id: '02B',
-            code: 'Mẫu 02B',
-            label: '4. Mẫu 02B (Đảng viên không giữ chức vụ)',
-          },
-          {
-            id: '02D',
-            code: 'Mẫu 02D',
-            label: '5. Mẫu 02D (Công chức, viên chức ngoài Đảng)',
-          },
-          {
-            id: '02C',
-            code: 'Mẫu 02C',
-            label: '6. Mẫu 02C (Nơi kiêm nhiệm)',
-          },
-          {
-            id: 'public_service_eval',
-            code: 'Phiếu ĐG Viên chức & NLĐ',
-            label: '7. Phiếu ĐG Viên chức (Quy chế TT Dịch vụ tổng hợp)',
-          },
-          {
-            id: 'mau01',
-            code: 'Mẫu 01 Tập thể',
-            label: '8. Mẫu 01 (Kiểm điểm Tập thể Lãnh đạo)',
-          },
-          {
-            id: 'minutes',
-            code: 'Biên bản Họp',
-            label: '9. Biên bản Họp & Kiểm phiếu tín nhiệm',
-          },
-        ]
-      : allowedTabs;
+  const effectiveDocId: AllowedFormTab['id'] = visibleTabs.some((t) => t.id === activeDocId)
+    ? activeDocId
+    : visibleTabs[0]?.id || 'public_service_eval';
 
   const publicServiceEval = calculatePublicServiceEvaluation(
     totalScore,
     kpiPercentage,
-    profile.citizenSatisfactionRate ?? 96.8,
-    selfReview.proposedLevel
+    profile.citizenSatisfactionRate ?? 98.0,
+    selfReview.proposedLevel,
+    Boolean(profile.isCitizenFacingPosition)
   );
+  const partyEffectiveLevel = selfReview.partyProposedLevel || selfReview.proposedLevel;
 
   const handleExportWord = () => {
     if (!docContainerRef.current) return;
@@ -203,52 +232,65 @@ export const FormsExportTab: React.FC<FormsExportTabProps> = ({
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div>
             <h1 className="text-xl font-bold text-slate-900">
-              Chữ ký số & Xuất Mẫu biểu chuẩn thể thức A4
+              Xuất Mẫu Biểu Chuẩn Thể Thức A4: Mẫu Cơ Quan (Chính quyền) & Mẫu Bên Đảng
             </h1>
-            <p className="text-xs text-slate-600 mt-1">
-              Hồ sơ của đồng chí <strong>{profile.fullName}</strong> đang thiết lập nhóm đối tượng{' '}
-              <strong className="text-[#7A1C24]">Mẫu {profile.templateType}</strong>. Hệ thống tự động lọc đúng mẫu biểu cá nhân và bổ sung Mẫu 01 Tập thể & Biên bản kiểm phiếu Chi bộ.
+            <p className="text-xs sm:text-sm text-slate-600 mt-1">
+              <strong>Chính quyền chấm Chính quyền</strong> theo{' '}
+              <strong className="text-emerald-800">{govRegTitle}</strong> (Xếp loại:{' '}
+              <strong>{selfReview.proposedLevel}</strong>) ·{' '}
+              <strong>Đảng chấm Đảng</strong> theo{' '}
+              <strong className="text-[#7A1C24]">
+                Mẫu {profile.partyTemplateType || '02B'} ({partyRegTitle})
+              </strong>{' '}
+              (Xếp loại Đảng viên: <strong>{partyEffectiveLevel}</strong>).
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setShowAllReferenceTemplates(!showAllReferenceTemplates)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200 transition-colors cursor-pointer"
             >
               <Eye className="w-3.5 h-3.5" />
               {showAllReferenceTemplates
-                ? `Chỉ hiện mẫu của hồ sơ (Mẫu ${profile.templateType})`
-                : 'Xem đối chiếu tất cả mẫu 02A · 02B · 02D · 02C · Mẫu 01'}
+                ? 'Thu gọn theo chế độ đã chọn'
+                : 'Hiển thị tất cả Mẫu Chính quyền & Mẫu Đảng'}
             </button>
             <button
               type="button"
               onClick={onNavigateProfile}
-              className="px-3 py-1.5 text-xs font-semibold text-[#7A1C24] bg-rose-50 border border-rose-200 rounded-lg hover:bg-rose-100 transition-colors cursor-pointer"
+              className="px-3 py-1.5 text-xs font-bold text-[#7A1C24] bg-rose-50 border border-rose-200 rounded-lg hover:bg-rose-100 transition-colors cursor-pointer"
             >
-              Đổi mẫu tại Hồ sơ cá nhân
+              Đổi Quy chế / Chế độ xét (Bước 1)
             </button>
           </div>
         </div>
 
-        {/* Form Selector Tabs + Export Buttons Row matching Video 1 (1:10) */}
+        {/* Form Selector Tabs separated into Government vs Party */}
         <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3 pt-3 border-t border-slate-200">
           <div className="flex flex-wrap items-center gap-2">
-            {visibleTabs.map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveDocId(tab.id)}
-                className={`px-3.5 py-2 text-xs font-bold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  effectiveDocId === tab.id
-                    ? 'bg-rose-50/90 text-[#7A1C24] border-[#7A1C24] shadow-2xs'
-                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
+            {visibleTabs.map((tab) => {
+              const isSelected = effectiveDocId === tab.id;
+              const isGovGroup = tab.trackGroup === 'gov';
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  data-testid={`form-tab-${tab.id}`}
+                  onClick={() => setActiveDocId(tab.id)}
+                  className={`px-3.5 py-2 text-xs font-bold rounded-lg border-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    isSelected
+                      ? isGovGroup
+                        ? 'bg-emerald-50 text-emerald-950 border-emerald-600 shadow-2xs'
+                        : 'bg-rose-50/90 text-[#7A1C24] border-[#7A1C24] shadow-2xs'
+                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -407,9 +449,14 @@ export const FormsExportTab: React.FC<FormsExportTabProps> = ({
                   <div className="font-bold">I. Ưu điểm, kết quả đạt được</div>
                   <div className="mt-1 text-justify">
                     <strong>1. Về phẩm chất chính trị, đạo đức, lối sống; tinh thần đoàn kết, thống nhất trong nội bộ; ý thức tổ chức kỷ luật, trách nhiệm nêu gương, việc thực hiện những điều đảng viên/công chức không được làm; tác phong, lề lối làm việc:</strong>
-                    <p className="mt-1">{selfReview.advantages}</p>
                     <p className="mt-1">
-                      Kết quả tự chấm nhóm tiêu chí chung theo {partyRegTitle} đạt:{' '}
+                      {effectiveDocId === '02D'
+                        ? selfReview.advantages
+                        : selfReview.partyAdvantages || selfReview.advantages}
+                    </p>
+                    <p className="mt-1">
+                      Kết quả tự chấm nhóm tiêu chí chung theo{' '}
+                      {effectiveDocId === '02D' ? govRegTitle : partyRegTitle} đạt:{' '}
                       <strong>
                         {formatVnNumber(generalScore)} / {formatVnNumber(genMax)} điểm
                       </strong>
@@ -541,7 +588,7 @@ export const FormsExportTab: React.FC<FormsExportTabProps> = ({
               {/* Section B: Nội dung tự đánh giá, xếp loại */}
               <div className="space-y-2 pt-2">
                 <div className="font-bold uppercase">
-                  B. NỘI DUNG TỰ ĐÁNH GIÁ, XẾP LOẠI
+                  B. NỘI DUNG TỰ ĐÁNH GIÁ, XẾP LOẠI ({effectiveDocId === '02D' ? 'BÊN CHÍNH QUYỀN / CƠ QUAN' : 'BÊN ĐẢNG — CHI BỘ / ĐẢNG ỦY'})
                 </div>
                 <div>
                   1. Điểm tự đánh giá cuối năm:{' '}
@@ -551,7 +598,10 @@ export const FormsExportTab: React.FC<FormsExportTabProps> = ({
                 </div>
                 <div>
                   2. Tự nhận mức xếp loại chất lượng:{' '}
-                  <strong className="uppercase">{selfReview.proposedLevel}</strong>.
+                  <strong className="uppercase">
+                    {effectiveDocId === '02D' ? selfReview.proposedLevel : partyEffectiveLevel}
+                  </strong>
+                  .
                 </div>
                 <div className="text-justify">
                   3. Lý do đề xuất: {selfReview.classificationReason}
@@ -562,10 +612,18 @@ export const FormsExportTab: React.FC<FormsExportTabProps> = ({
               <div className="grid grid-cols-2 gap-8 pt-6 text-center">
                 <div>
                   <div className="font-bold uppercase text-xs">
-                    Ý KIẾN NHẬN XÉT CỦA LÃNH ĐẠO TRỰC TIẾP
+                    {effectiveDocId === '02D'
+                      ? 'Ý KIẾN NHẬN XÉT CỦA THỦ TRƯỞNG CƠ QUAN / ĐƠN VỊ'
+                      : 'Ý KIẾN NHẬN XÉT CỦA CHI ỦY / CHI BỘ'}
                   </div>
-                  <div className="italic text-xs text-slate-600 mt-2">
-                    Nhất trí với bản tự kiểm điểm và kết quả chấm điểm KPI ({formatVnNumber(totalScore)}/100 điểm) của đồng chí {profile.fullName}.
+                  <div className="italic text-xs text-slate-700 mt-2">
+                    {effectiveDocId === '02D'
+                      ? selfReview.govLeaderComment ||
+                        `Nhất trí với bản tự kiểm điểm và kết quả chấm điểm (${formatVnNumber(
+                          totalScore
+                        )}/100 điểm) theo ${govRegTitle} của đồng chí ${profile.fullName}.`
+                      : selfReview.partyBranchComment ||
+                        `Chi bộ thống nhất với bản tự kiểm điểm Đảng viên của đồng chí ${profile.fullName}; đề nghị xếp loại Đảng viên: ${partyEffectiveLevel}.`}
                   </div>
                 </div>
                 <div className="flex flex-col items-center">
@@ -1053,18 +1111,22 @@ export const FormsExportTab: React.FC<FormsExportTabProps> = ({
             </div>
           )}
 
-          {/* DOCUMENT TYPE 7: PHIẾU ĐÁNH GIÁ VIÊN CHỨC & NGƯỜI LAO ĐỘNG (QUY CHẾ TRUNG TÂM DỊCH VỤ TỔNG HỢP - ĐƠN VỊ SỰ NGHIỆP CÔNG LẬP) */}
+          {/* DOCUMENT TYPE 7: PHIẾU ĐÁNH GIÁ & XẾP LOẠI CHẤT LƯỢNG BÊN CHÍNH QUYỀN / CƠ QUAN (THEO QUY CHẾ RIÊNG CỦA CƠ QUAN HOẶC PHỤ LỤC II NGHỊ ĐỊNH 233/2026/NĐ-CP) */}
           {effectiveDocId === 'public_service_eval' && (
             <div className="space-y-5">
               <div className="text-right font-bold text-xs">
-                Quy chế đánh giá Viên chức & NLĐ ({profile.legalBasisDocNumber || 'QĐ-108/QĐ-TTDVTH'} · Liên thông Mẫu 05)
+                {isCustomAgencyReg
+                  ? `Mẫu Phiếu Đánh giá theo Quy chế nội bộ số ${customReg?.docNumber} của ${
+                      customReg?.issuedBy || profile.agencyName
+                    }`
+                  : 'Phụ lục II — Kèm theo Nghị định số 233/2026/NĐ-CP ngày 26 tháng 6 năm 2026 của Chính phủ'}
               </div>
 
               <div className="grid grid-cols-2 gap-4 text-center">
                 <div>
                   <div className="font-bold uppercase">UBND PHƯỜNG TÂN KHAI</div>
                   <div className="font-bold uppercase underline">
-                    {profile.agencyName.toUpperCase()}
+                    {(profile.agencyName || 'CƠ QUAN / ĐƠN VỊ').toUpperCase()}
                   </div>
                 </div>
                 <div>
@@ -1080,142 +1142,188 @@ export const FormsExportTab: React.FC<FormsExportTabProps> = ({
 
               <div className="text-center pt-2">
                 <h2 className="text-base sm:text-lg font-bold uppercase">
-                  PHIẾU ĐÁNH GIÁ, XẾP LOẠI CHẤT LƯỢNG VIÊN CHỨC VÀ NGƯỜI LAO ĐỘNG
+                  {isCustomAgencyReg
+                    ? 'PHIẾU ĐÁNH GIÁ, XẾP LOẠI CHẤT LƯỢNG CÁN BỘ, CÔNG CHỨC, VIÊN CHỨC & NLĐ'
+                    : 'PHIẾU XẾP LOẠI CHẤT LƯỢNG VIÊN CHỨC'}
                 </h2>
-                <div className="font-bold">Năm {evalYear}</div>
+                <div className="font-bold">
+                  {profile.evaluationCycleType === 'school_year' ||
+                  profile.publicServiceSubtype === 'truong_hoc_giao_duc'
+                    ? `Năm học ${evalYear - 1} - ${evalYear}`
+                    : `Năm ${evalYear}`}
+                </div>
                 <div className="italic text-xs mt-0.5">
-                  (Ban hành kèm theo Quy chế đánh giá Viên chức & NLĐ số{' '}
-                  {profile.legalBasisDocNumber || 'QĐ-108/QĐ-TTDVTH'} của Trung tâm Dịch vụ tổng hợp — Đơn vị sự nghiệp công lập)
+                  {isCustomAgencyReg
+                    ? `(Căn cứ xét: ${customReg?.docNumber} — ${customReg?.title})`
+                    : '(Mẫu số 02 Phụ lục II Nghị định số 233/2026/NĐ-CP ngày 26/6/2026 của Chính phủ)'}
                 </div>
               </div>
 
-              <div className="space-y-1.5 text-xs">
+              <div className="space-y-1.5 text-sm">
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    Họ và tên viên chức / NLĐ: <strong>{profile.fullName}</strong>
+                    Họ và tên: <strong>{profile.fullName || '........................................'}</strong>
                   </div>
                   <div>
-                    Mã hồ sơ: <strong className="font-mono">{profile.employeeCode}</strong>
+                    Mã hồ sơ: <strong className="font-mono">{profile.employeeCode || '................'}</strong>
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    Chức danh nghề nghiệp / Vị trí: <strong>{profile.govRole}</strong>
+                    Chức vụ / Chức danh nghề nghiệp: <strong>{profile.govRole || '................................'}</strong>
                   </div>
                   <div>
-                    Loại hình hợp đồng:{' '}
-                    <strong>{profile.contractType || 'Hợp đồng làm việc Viên chức'}</strong>
+                    Căn cứ chấm điểm:{' '}
+                    <strong>{isCustomAgencyReg ? customReg?.docNumber : 'Nghị định 233/2026/NĐ-CP'}</strong>
                   </div>
                 </div>
                 <div>
-                  Đơn vị công tác: <strong>{profile.department} — {profile.agencyName}</strong>
+                  Đơn vị công tác: <strong>{profile.department ? `${profile.department} — ` : ''}{profile.agencyName}</strong>
                 </div>
               </div>
 
-              <div className="space-y-2 text-justify">
-                <div className="font-bold">
-                  I. KẾT QUẢ THỰC HIỆN ĐỊNH MỨC DỊCH VỤ SỰ NGHIỆP CÔNG (LIÊN THÔNG TỪ BIỂU MẪU 05):
+              <div className="space-y-3 text-justify">
+                <div className="font-bold uppercase">
+                  I. KẾT QUẢ CHẤM ĐIỂM THỰC HIỆN NHIỆM VỤ TRONG NĂM (THEO {isCustomAgencyReg ? `QUY CHẾ ${customReg?.docNumber}` : 'NGHỊ ĐỊNH 233/2026/NĐ-CP'})
                 </div>
-                <table className="w-full border-collapse border border-slate-900 text-xs">
-                  <thead>
-                    <tr className="bg-slate-100 font-bold text-center">
-                      <th className="border border-slate-900 py-1.5 px-2 w-8">TT</th>
-                      <th className="border border-slate-900 py-1.5 px-2">
-                        Nhiệm vụ & Sản phẩm dịch vụ sự nghiệp công
-                      </th>
-                      <th className="border border-slate-900 py-1.5 px-2 w-24">
-                        Căn cứ QĐ / Quy chế
-                      </th>
-                      <th className="border border-slate-900 py-1.5 px-2 w-16">Giao / Đạt</th>
-                      <th className="border border-slate-900 py-1.5 px-2 w-14">Điểm KPI</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {tasks.map((t, idx) => (
-                      <tr key={t.id}>
-                        <td className="border border-slate-900 py-1 px-2 text-center">
-                          {idx + 1}
-                        </td>
-                        <td className="border border-slate-900 py-1 px-2">
-                          <div className="font-bold">{t.title}</div>
-                          <div className="text-[11px] italic">{t.productName}</div>
-                        </td>
-                        <td className="border border-slate-900 py-1 px-2 text-center font-mono text-[11px]">
-                          {t.legalBasisDocNumber || profile.legalBasisDocNumber || 'QĐ-108/QĐ-TTDVTH'}
-                        </td>
-                        <td className="border border-slate-900 py-1 px-2 text-center font-mono">
-                          {t.completedQty}/{t.assignedQty}
-                        </td>
-                        <td className="border border-slate-900 py-1 px-2 text-center font-mono font-bold">
-                          {formatVnNumber(calculateTaskCriteriaAverage(t))}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
 
-              <div className="space-y-2 text-justify">
-                <div className="font-bold">
-                  II. ĐÁNH GIÁ THEO QUY CHẾ RIÊNG CỦA ĐƠN VỊ SỰ NGHIỆP CÔNG LẬP & CƠ CHẾ TỰ CHỦ:
-                </div>
                 <table className="w-full border-collapse border border-slate-900 text-xs">
                   <tbody>
                     <tr>
                       <td className="border border-slate-900 py-1.5 px-3 font-semibold">
-                        1. Điểm chấp hành kỷ luật, đạo đức nghề nghiệp & thái độ phục vụ nhân dân (Tối đa {genMax}đ)
+                        1. Điểm tiêu chí chung (Tối đa {genMax} điểm theo {isCustomAgencyReg ? customReg?.docNumber : 'Phụ lục I NĐ 233/2026/NĐ-CP'})
                       </td>
-                      <td className="border border-slate-900 py-1.5 px-3 text-center font-mono font-bold w-36">
-                        {formatVnNumber(generalScore)} / {formatVnNumber(genMax, 2)}
+                      <td className="border border-slate-900 py-1.5 px-3 text-center font-mono font-bold w-44">
+                        {formatVnNumber(generalScore)} / {formatVnNumber(genMax, 2)} điểm
                       </td>
                     </tr>
                     <tr>
                       <td className="border border-slate-900 py-1.5 px-3 font-semibold">
-                        2. Điểm kết quả cung ứng dịch vụ sự nghiệp công quy đổi từ Mẫu 05 (Tối đa {kpiMax}đ)
+                        2. Điểm kết quả thực hiện nhiệm vụ chuyên môn / KPI (Tối đa {kpiMax} điểm)
                       </td>
                       <td className="border border-slate-900 py-1.5 px-3 text-center font-mono font-bold">
-                        {formatVnNumber(kpiPillarScore)} / {formatVnNumber(kpiMax, 2)}
+                        {formatVnNumber(kpiPillarScore)} / {formatVnNumber(kpiMax, 2)} điểm ({formatVnNumber(kpiPercentage)}%)
                       </td>
                     </tr>
                     <tr>
                       <td className="border border-slate-900 py-1.5 px-3 font-semibold">
-                        3. Chỉ số hài lòng của người dân / tổ chức sử dụng dịch vụ tại Trung tâm (Yêu cầu ≥ 95% cho mức Xuất sắc)
-                      </td>
-                      <td className="border border-slate-900 py-1.5 px-3 text-center font-mono font-bold text-emerald-800">
-                        {formatVnNumber(publicServiceEval.satisfactionRate, 1)}%
-                      </td>
-                    </tr>
-                    <tr className="bg-slate-100 font-bold">
-                      <td className="border border-slate-900 py-2 px-3">
-                        TỔNG ĐIỂM ĐÁNH GIÁ VIÊN CHỨC & MỨC XẾP LOẠI THEO QUY CHẾ TRUNG TÂM
-                      </td>
-                      <td className="border border-slate-900 py-2 px-3 text-center font-mono text-[#7A1C24]">
-                        {formatVnNumber(totalScore)}đ — {publicServiceEval.effectiveClassification}
-                      </td>
-                    </tr>
-                    <tr>
-                      <td className="border border-slate-900 py-1.5 px-3 font-semibold">
-                        4. Hệ số chi trả thu nhập tăng thêm theo cơ chế tự chủ tài chính (Nghị định 60/2021/NĐ-CP)
+                        3. Tổng điểm đánh giá bên Chính quyền / Cơ quan (Mục 1 + Mục 2 — Thang 100 điểm)
                       </td>
                       <td className="border border-slate-900 py-1.5 px-3 text-center font-mono font-bold text-[#7A1C24]">
-                        Hệ số {formatVnNumber(publicServiceEval.bonusCoefficient, 1)}x
+                        {formatVnNumber(totalScore)} / 100 điểm
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="border border-slate-900 py-1.5 px-3 font-semibold">
+                        4. Tiêu chuẩn hài lòng người dân / tổ chức (Đối với vị trí giải quyết TTHC, tiếp dân)
+                      </td>
+                      <td className="border border-slate-900 py-1.5 px-3 text-center font-mono font-bold text-emerald-800">
+                        {profile.isCitizenFacingPosition
+                          ? `${formatVnNumber(publicServiceEval.satisfactionRate, 1)}%`
+                          : 'KPH (Không phát sinh)'}
                       </td>
                     </tr>
                   </tbody>
                 </table>
-                <p className="text-xs italic">{publicServiceEval.autonomyNote}</p>
+
+                {tasks.length > 0 && (
+                  <div className="space-y-1.5 pt-1">
+                    <div className="font-bold text-xs">
+                      Bảng thống kê sản phẩm, nhiệm vụ chuyên môn đã thực hiện trong kỳ (Liên thông Mẫu 05):
+                    </div>
+                    <table className="w-full border-collapse border border-slate-900 text-xs">
+                      <thead>
+                        <tr className="bg-slate-100 font-bold text-center">
+                          <th className="border border-slate-900 py-1.5 px-2 w-8">TT</th>
+                          <th className="border border-slate-900 py-1.5 px-2">
+                            Nhiệm vụ & Sản phẩm chuyên môn
+                          </th>
+                          <th className="border border-slate-900 py-1.5 px-2 w-24">
+                            Căn cứ xét
+                          </th>
+                          <th className="border border-slate-900 py-1.5 px-2 w-16">Giao / Đạt</th>
+                          <th className="border border-slate-900 py-1.5 px-2 w-14">Điểm KPI</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {tasks.map((t, idx) => (
+                          <tr key={t.id}>
+                            <td className="border border-slate-900 py-1 px-2 text-center">
+                              {idx + 1}
+                            </td>
+                            <td className="border border-slate-900 py-1 px-2">
+                              <div className="font-bold">{t.title}</div>
+                              <div className="text-[11px] italic">{t.productName}</div>
+                            </td>
+                            <td className="border border-slate-900 py-1 px-2 text-center font-mono text-[11px]">
+                              {isCustomAgencyReg
+                                ? customReg?.docNumber
+                                : t.legalBasisDocNumber || profile.legalBasisDocNumber || 'NĐ-233/2026'}
+                            </td>
+                            <td className="border border-slate-900 py-1 px-2 text-center font-mono">
+                              {t.completedQty}/{t.assignedQty}
+                            </td>
+                            <td className="border border-slate-900 py-1 px-2 text-center font-mono font-bold">
+                              {formatVnNumber(calculateTaskCriteriaAverage(t))}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                <div>
+                  <div className="font-bold">5. Ưu điểm nổi bật về chuyên môn & chấp hành quy chế cơ quan:</div>
+                  <p className="mt-1">{selfReview.advantages || 'Chấp hành nghiêm quy chế làm việc của cơ quan, đơn vị; hoàn thành đầy đủ nhiệm vụ chuyên môn theo kế hoạch.'}</p>
+                </div>
+
+                <div>
+                  <div className="font-bold">6. Hạn chế, tồn tại (nếu có):</div>
+                  <p className="mt-1">{selfReview.limitations || 'Không có vi phạm kỷ luật, nội quy cơ quan.'}</p>
+                </div>
+
+                <div className="pt-1">
+                  <div className="font-bold uppercase">
+                    II. CÁ NHÂN TỰ ĐÁNH GIÁ, XẾP LOẠI (BÊN CHÍNH QUYỀN / CƠ QUAN)
+                  </div>
+                  <div className="mt-1">
+                    Tự nhận mức xếp loại chất lượng:{' '}
+                    <strong className="uppercase text-[#7A1C24]">
+                      {publicServiceEval.effectiveClassification}
+                    </strong>
+                  </div>
+                </div>
+
+                <div className="pt-1">
+                  <div className="font-bold uppercase">
+                    III. Ý KIẾN NHẬN XÉT & KẾT QUẢ XẾP LOẠI CỦA THỦ TRƯỞNG CƠ QUAN / ĐƠN VỊ
+                  </div>
+                  <p className="mt-1">
+                    {selfReview.govLeaderComment ||
+                      `Thống nhất với kết quả chấm điểm (${formatVnNumber(
+                        totalScore
+                      )}/100 điểm) căn cứ theo ${govRegTitle}.`}
+                  </p>
+                  <div className="mt-1">
+                    Quyết định xếp loại chất lượng năm {evalYear}:{' '}
+                    <strong className="uppercase">
+                      {publicServiceEval.effectiveClassification}
+                    </strong>
+                  </div>
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-8 pt-6 text-center">
                 <div>
                   <div className="font-bold uppercase text-xs">
-                    GIÁM ĐỐC TRUNG TÂM DỊCH VỤ TỔNG HỢP
+                    THỦ TRƯỞNG CƠ QUAN / ĐƠN VỊ
                   </div>
-                  <div className="italic text-xs">(Ký, đóng dấu xác nhận xếp loại)</div>
-                  <div className="font-bold mt-12">Lê Văn Hùng</div>
+                  <div className="italic text-xs">(Ký, ghi rõ họ tên và đóng dấu)</div>
+                  <div className="font-bold mt-12">Thủ trưởng đơn vị</div>
                 </div>
                 <div>
-                  <div className="font-bold uppercase text-xs">VIÊN CHỨC / NGƯỜI LAO ĐỘNG</div>
+                  <div className="font-bold uppercase text-xs">CÁN BỘ / CÔNG CHỨC / VIÊN CHỨC</div>
                   <div className="italic text-xs">(Ký, ghi rõ họ và tên)</div>
                   <div className="font-bold mt-12">{profile.fullName}</div>
                 </div>

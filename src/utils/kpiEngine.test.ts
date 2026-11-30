@@ -16,6 +16,7 @@ import {
   rolloverTasksToNewPeriod,
   extractAdministrativeDocumentOcr,
   calculatePublicServiceEvaluation,
+  parseCustomAgencyRegulationFile,
   type KpiTask,
   type GeneralCriterion,
   type ApprovalRecord,
@@ -151,18 +152,47 @@ test('aggregateFourQuarters summarizes all 4 quarters and counts ratings accurat
   assert.equal(summary.suggestedYearClassification, 'Hoàn thành xuất sắc nhiệm vụ');
 });
 
-test('getAllowedFormsForProfile returns strictly the matching form (02A, 02B, or 02D) plus Mẫu 05, Bảng điểm, Mẫu 01 and Biên bản', () => {
-  const forms02A = getAllowedFormsForProfile({ templateType: '02A', hasConcurrentRole: true });
+test('getAllowedFormsForProfile supports dual-track (both Gov & Party), Gov-only, and Party-only modes cleanly', () => {
+  const formsBoth = getAllowedFormsForProfile({
+    evaluationTrack: 'both',
+    templateType: '02A',
+    partyTemplateType: '02A',
+    hasConcurrentRole: true,
+  });
   assert.deepEqual(
-    forms02A.map((f) => f.id),
-    ['scorecard', 'mau05', '02A', '02C', 'mau01', 'minutes']
+    formsBoth.map((f) => f.id),
+    ['public_service_eval', '02D', 'mau05', 'scorecard', '02A', '02C', 'mau01', 'minutes']
   );
 
-  const forms02D = getAllowedFormsForProfile({ templateType: '02D', hasConcurrentRole: false });
+  const formsGovOnly = getAllowedFormsForProfile({
+    evaluationTrack: 'gov_only',
+    templateType: '02D',
+    hasConcurrentRole: false,
+  });
   assert.deepEqual(
-    forms02D.map((f) => f.id),
-    ['scorecard', 'mau05', '02D', 'mau01', 'minutes']
+    formsGovOnly.map((f) => f.id),
+    ['public_service_eval', '02D', 'mau05', 'scorecard', 'mau01', 'minutes']
   );
+
+  const formsPartyOnly = getAllowedFormsForProfile({
+    evaluationTrack: 'party_only',
+    templateType: '02B',
+    partyTemplateType: '02B',
+    hasConcurrentRole: false,
+  });
+  assert.deepEqual(
+    formsPartyOnly.map((f) => f.id),
+    ['scorecard', 'mau05', '02B', 'mau01', 'minutes']
+  );
+
+  const parsedReg = parseCustomAgencyRegulationFile(
+    'QD-188_Quy_che_danh_gia_noi_bo_20_80.pdf',
+    'Quyết định số QĐ-188/QĐ-UBND ngày 10/03/2026 ban hành Quy chế đánh giá nội bộ cơ quan theo thang điểm 20/80',
+    'UBND Phường Tân Khai'
+  );
+  assert.equal(parsedReg.docNumber, '188/QĐ-UBND');
+  assert.equal(parsedReg.generalMaxScore, 20);
+  assert.equal(parsedReg.kpiMaxScore, 80);
 });
 
 test('calculateExcellenceQuota enforces 20% cap on Hoàn thành xuất sắc nhiệm vụ under Quy định 366-QĐ/TW', () => {
@@ -490,6 +520,21 @@ test('exportFullProfileToExcelXls, parseImportedExcelOrCsvFile, and rolloverTask
   assert.equal(rolled[0].dueDate, '2027-03-25');
   assert.equal(rolled[0].criteriaB, 1.0);
 });
+
+test('calculatePublicServiceEvaluation handles KPH internal positions without lowering classification and supports Nghị định 233/2026/NĐ-CP', () => {
+  // Even if citizenSatisfactionRate is 0, an internal position (isCitizenFacingPosition = false) retains Hoàn thành xuất sắc nhiệm vụ
+  const internalEval = calculatePublicServiceEvaluation(
+    93.5,
+    92.0,
+    0,
+    'Hoàn thành xuất sắc nhiệm vụ',
+    false
+  );
+  assert.equal(internalEval.effectiveClassification, 'Hoàn thành xuất sắc nhiệm vụ');
+  assert.equal(internalEval.satisfactionQualifiedForExcellence, true);
+  assert.ok(internalEval.autonomyNote.includes('233/2026/NĐ-CP'));
+});
+
 
 
 

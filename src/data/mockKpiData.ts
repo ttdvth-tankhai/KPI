@@ -35,7 +35,66 @@ export const INITIAL_USER_PROFILE: UserProfile = {
   governanceType: 'party_org',
   legalBasisDocNumber: 'QĐ-15/QĐ-ĐU',
   citizenSatisfactionRate: 98.2,
+  isCitizenFacingPosition: false,
+  evaluationCycleType: 'calendar_year',
   contractType: 'Biên chế công chức',
+  evaluationTrack: 'both',
+  govRegulationMode: 'custom_agency',
+  partyTemplateType: '02A',
+  customAgencyRegulation: {
+    docNumber: '18/QĐ-UBND',
+    title: 'Quy chế đánh giá, xếp loại chất lượng CBCCVC & NLĐ Phường Tân Khai',
+    issuedBy: 'UBND Phường Tân Khai, TP. Đồng Nai',
+    issuedDate: '15/01/2026',
+    fileName: 'Quy_che_danh_gia_UBND_Phuong_Tan_Khai_2026.pdf',
+    generalMaxScore: 30,
+    kpiMaxScore: 70,
+    excellentThreshold: 90,
+    goodThreshold: 75,
+    completedThreshold: 50,
+    extractedCriteriaNotes:
+      'Áp dụng Quy chế nội bộ cơ quan: Thang điểm 100 (30 điểm tiêu chí chung + 70 điểm kết quả thực hiện nhiệm vụ KPI).',
+  },
+};
+
+export const EMPTY_INITIAL_USER_PROFILE: UserProfile = {
+  fullName: '',
+  dob: '1990-01-01',
+  employeeCode: '',
+  agencyName: 'UBND Phường Tân Khai, TP. Đồng Nai',
+  department: '',
+  partyBranch: '',
+  partyCommittee: 'Đảng bộ Phường Tân Khai (Thành ủy Đồng Nai)',
+  partyRole: '',
+  govRole: '',
+  unionRole: '',
+  concurrentRole: '',
+  hasConcurrentRole: false,
+  templateType: '02D',
+  jobPositionId: 'pos-public-service-center',
+  email: '',
+  phone: '',
+  governanceType: 'public_service_center',
+  publicServiceSubtype: 'trung_tam_dich_vu_tong_hop',
+  legalBasisDocNumber: '18/QĐ-UBND',
+  citizenSatisfactionRate: 98.0,
+  isCitizenFacingPosition: false,
+  evaluationCycleType: 'calendar_year',
+  contractType: 'Hợp đồng làm việc Viên chức',
+  evaluationTrack: 'both',
+  govRegulationMode: 'custom_agency',
+  partyTemplateType: '02B',
+  customAgencyRegulation: {
+    docNumber: '18/QĐ-UBND',
+    title: 'Quy chế đánh giá, xếp loại chất lượng CBCCVC & NLĐ của Cơ quan / Đơn vị',
+    issuedBy: 'UBND Phường Tân Khai, TP. Đồng Nai',
+    issuedDate: '15/01/2026',
+    generalMaxScore: 30,
+    kpiMaxScore: 70,
+    excellentThreshold: 90,
+    goodThreshold: 75,
+    completedThreshold: 50,
+  },
 };
 
 export interface DemoAccountPreset {
@@ -565,20 +624,46 @@ export const INITIAL_QUARTER_RECORDS: QuarterSummaryRecord[] = [
 
 export const INITIAL_SELF_REVIEW: SelfReviewContent = {
   advantages:
-    'Bản thân luôn giữ vững bản lĩnh chính trị, phẩm chất đạo đức cách mạng, chấp hành nghiêm Quy định 366-QĐ/TW và Hướng dẫn 02. Trong năm 2026, đã chủ động tham mưu Ban Thường vụ Đảng ủy và lãnh đạo UBND lãnh đạo, chỉ đạo hoàn thành 100% chỉ tiêu kế hoạch công tác; trực tiếp chủ trì xây dựng Quy chế đánh giá KPI cán bộ, công chức gắn với sản phẩm đầu ra và chuyển đổi số toàn diện tại Văn phòng.',
+    'Bản thân luôn chấp hành nghiêm kỷ luật, kỷ cương hành chính và Quy chế làm việc của cơ quan, đơn vị. Trong năm công tác, đã chủ động tham mưu và tổ chức thực hiện hoàn thành 100% chỉ tiêu, nhiệm vụ chuyên môn theo kế hoạch và các nhiệm vụ đột xuất lãnh đạo giao; đảm bảo chất lượng sản phẩm đầu ra, đúng tiến độ và quy trình nghiệp vụ.',
   limitations:
     'Trong một số thời điểm cao điểm cuối quý, việc đôn đốc báo cáo từ một số bộ phận chuyên môn phối hợp còn có lúc chưa quyết liệt; một vài dự thảo văn bản chuyên đề mới phải rà soát, chỉnh sửa thể thức 1-2 lần trước khi trình ký chính thức.',
   remediationResults:
-    'Đã khắc phục triệt để hạn chế năm 2025 về tiến độ số hóa hồ sơ lưu trữ; trong năm 2026 đã hoàn thành 100% việc lập hồ sơ công việc điện tử và ký số toàn trình đúng hạn.',
+    'Đã khắc phục triệt để hạn chế kỳ trước về tiến độ số hóa hồ sơ lưu trữ; trong năm đã hoàn thành 100% việc lập hồ sơ công việc điện tử và xử lý văn bản đúng hạn trên hệ thống.',
   futureDirections:
-    'Tiếp tục phát huy tinh thần trách nhiệm nêu gương của người đứng đầu theo Quy định 227; đẩy mạnh ứng dụng bảng tính KPI tự động và hệ thống nhắc việc định kỳ để kiểm soát chất lượng dự thảo văn bản ngay từ khâu thẩm định ban đầu.',
+    'Tiếp tục phát huy tinh thần trách nhiệm, chủ động nghiên cứu sâu quy định nghiệp vụ; đẩy mạnh ứng dụng chuyển đổi số và kiểm soát chặt chất lượng hồ sơ, văn bản ngay từ khâu tham mưu ban đầu.',
   concurrentReview:
-    'Trên cương vị Phó Trưởng Ban Chỉ đạo Chuyển đổi số & Đề án 06 Phường Tân Khai (kiêm nhiệm), đã tham mưu hoàn thành chỉ tiêu 98,5% hồ sơ dịch vụ công trực tuyến toàn trình, vượt 8,5% kế hoạch Thành phố Đồng Nai giao đầu năm.',
+    'Trên cương vị Phó Trưởng Ban Chỉ đạo Chuyển đổi số & Đề án 06 Phường Tân Khai (kiêm nhiệm), đã tham mưu hoàn thành chỉ tiêu 98,5% hồ sơ dịch vụ công trực tuyến toàn trình, vượt kế hoạch giao đầu năm.',
   classificationReason:
-    'Đạt tổng điểm tự đánh giá 90,94/100 điểm (trong đó tỷ lệ hoàn thành nhiệm vụ KPI đạt 91,34%, tương ứng 63,94/70 điểm; điểm tiêu chí chung đạt 27,00/30 điểm). Cả năm có 3/4 quý đạt mức Hoàn thành xuất sắc nhiệm vụ và có sản phẩm sáng kiến cải cách hành chính được công nhận.',
+    'Đạt tổng điểm tự đánh giá 91,28/100 điểm theo Quy chế đánh giá của cơ quan (trong đó tỷ lệ hoàn thành nhiệm vụ chuyên môn KPI đạt 91,83%, tương ứng 64,28/70 điểm; điểm tiêu chí chung đạt 27,00/30 điểm). Cả năm hoàn thành xuất sắc nhiệm vụ được giao và có sáng kiến cải tiến thực tế.',
   hasBreakthroughProduct: true,
   noDisciplinaryViolation: true,
   proposedLevel: 'Hoàn thành xuất sắc nhiệm vụ',
+  partyProposedLevel: 'Hoàn thành xuất sắc nhiệm vụ',
+  partyAdvantages:
+    'Tuyệt đối trung thành với chủ nghĩa Mác - Lênin, tư tưởng Hồ Chí Minh và đường lối đổi mới của Đảng; chấp hành nghiêm Quy định số 37-QĐ/TW về những điều đảng viên không được làm và Quy định 144-QĐ/TW về chuẩn mực đạo đức cách mạng. Tham gia sinh hoạt Chi bộ đầy đủ, đóng đảng phí đúng quy định, giữ gìn đoàn kết thống nhất trong Đảng và giữ mối liên hệ mật thiết với cấp ủy, Nhân dân nơi cư trú theo Quy định 213-QĐ/TW.',
+  partyLimitations:
+    'Trong sinh hoạt Chi bộ định kỳ, đôi lúc việc phát biểu đóng góp ý kiến cho các chuyên đề ngoài lĩnh vực chuyên môn trực tiếp phụ trách còn chưa nhiều.',
+  govLeaderComment:
+    'Thống nhất với kết quả chấm điểm theo Quy chế cơ quan và mức tự nhận xếp loại chất lượng bên Chính quyền của cán bộ.',
+  partyBranchComment:
+    'Chi bộ thống nhất với bản tự kiểm điểm đảng viên; đồng chí có lập trường tư tưởng vững vàng, gương mẫu hoàn thành tốt chức trách nhiệm vụ Chi bộ phân công.',
+};
+
+export const EMPTY_INITIAL_SELF_REVIEW: SelfReviewContent = {
+  advantages: '',
+  limitations: '',
+  remediationResults: '',
+  futureDirections: '',
+  concurrentReview: '',
+  classificationReason: '',
+  hasBreakthroughProduct: false,
+  noDisciplinaryViolation: true,
+  proposedLevel: 'Hoàn thành tốt nhiệm vụ',
+  partyProposedLevel: 'Hoàn thành tốt nhiệm vụ',
+  partyAdvantages: '',
+  partyLimitations: '',
+  govLeaderComment: '',
+  partyBranchComment: '',
 };
 
 export const INITIAL_REMEDIATION_COMMITMENTS: RemediationCommitmentItem[] = [
@@ -608,18 +693,36 @@ export const INITIAL_REMEDIATION_COMMITMENTS: RemediationCommitmentItem[] = [
 
 export const SELF_REVIEW_SUGGESTIONS = {
   advantages: [
-    'Chấp hành nghiêm chủ trương, đường lối của Đảng, chính sách pháp luật của Nhà nước; hoàn thành 100% nhiệm vụ trọng tâm và đột xuất được giao đúng tiến độ.',
-    'Phát huy tốt vai trò trách nhiệm nêu gương của cán bộ lãnh đạo, quản lý; chủ động đổi mới phương pháp điều hành, ứng dụng chuyển đổi số nâng cao hiệu suất đơn vị.',
-    'Tinh thần thái độ phục vụ Nhân dân tận tụy, đúng quy chuẩn văn hóa công vụ; phối hợp chặt chẽ với các phòng, ban chuyên môn giải quyết dứt điểm các hồ sơ phức tạp.',
+    'Chấp hành nghiêm chủ trương, đường lối của Đảng, chính sách pháp luật của Nhà nước và Quy chế làm việc của cơ quan; hoàn thành 100% nhiệm vụ chuyên môn và đột xuất được giao đúng tiến độ.',
+    'Có tinh thần trách nhiệm cao, tác phong làm việc khoa học, chủ động phối hợp chặt chẽ với các bộ phận chuyên môn để giải quyết công việc hiệu quả, không để tồn đọng hồ sơ quá hạn.',
+    'Thái độ giao tiếp chuẩn mực, đúng văn hóa công vụ; tích cực ứng dụng công nghệ thông tin, chuyển đổi số và lập hồ sơ điện tử trong xử lý công việc hằng ngày.',
+    'Đối với công tác giảng dạy / sự nghiệp: Thực hiện đầy đủ quy chế chuyên môn, đổi mới phương pháp làm việc, hoàn thành tốt các chỉ tiêu chất lượng dịch vụ sự nghiệp công của đơn vị.',
+    'Đối với cán bộ lãnh đạo, quản lý: Phát huy tốt vai trò nêu gương, điều hành bộ phận đoàn kết, phân công nhiệm vụ rõ người, rõ việc, rõ sản phẩm và kiểm soát tiến độ hoàn thành 100% chỉ tiêu.',
+  ],
+  partyAdvantages: [
+    'Giữ vững bản lĩnh chính trị, phẩm chất đạo đức, lối sống trong sáng; thực hiện nghiêm Quy định số 37-QĐ/TW về những điều đảng viên không được làm và Quy định 144-QĐ/TW về chuẩn mực đạo đức cách mạng.',
+    'Tham gia sinh hoạt Chi bộ đầy đủ, nghiêm túc thực hiện nguyên tắc tập trung dân chủ, tự phê bình và phê bình; hoàn thành tốt mọi nhiệm vụ Chi bộ phân công và đóng đảng phí đúng quy định.',
+    'Gương mẫu thực hiện nghĩa vụ công dân và giữ mối liên hệ mật thiết với cấp ủy, Nhân dân nơi cư trú theo Quy định 213-QĐ/TW; gia đình đạt chuẩn văn hóa.',
+    'Đối với cấp ủy / lãnh đạo quản lý: Quán triệt và tổ chức thực hiện hiệu quả các nghị quyết, chỉ thị của Đảng ủy cấp trên; giữ vững nguyên tắc đoàn kết thống nhất trong tập thể cấp ủy và cơ quan.',
   ],
   limitations: [
-    'Đôi lúc công tác kiểm tra, đôn đốc tiến độ báo cáo của một số bộ phận phối hợp vào thời điểm cuối kỳ còn chưa thật sự sát sao.',
-    'Do khối lượng nhiệm vụ đột xuất phát sinh lớn nên một số văn bản dự thảo lần đầu còn phải rà soát, hiệu chỉnh lại bố cục trước khi trình ký.',
-    'Việc nghiên cứu, đề xuất các mô hình sáng kiến mới trong cải cách thủ tục hành chính có thời điểm còn thận trọng.',
+    'Vào một số thời điểm cao điểm cuối quý/cuối năm, do khối lượng công việc đột xuất phát sinh nhiều nên việc rà soát một vài văn bản dự thảo lần đầu đôi lúc còn phải hiệu chỉnh lại thể thức.',
+    'Công tác phối hợp, đôn đốc tiến độ cung cấp số liệu từ một số bộ phận liên quan có thời điểm chưa thật sự quyết liệt.',
+    'Việc chủ động nghiên cứu, đề xuất các sáng kiến, giải pháp mới trong cải cách hành chính và chuyên môn đôi lúc còn thận trọng.',
+    'Thời gian dành cho việc tự nghiên cứu chuyên sâu các văn bản quy phạm pháp luật mới ban hành có lúc chưa nhiều do tập trung xử lý công việc sự vụ hằng ngày.',
+  ],
+  partyLimitations: [
+    'Trong một số buổi sinh hoạt Chi bộ định kỳ, việc tham gia phát biểu đóng góp ý kiến xây dựng nghị quyết ở các lĩnh vực ngoài chuyên môn trực tiếp phụ trách còn chưa nhiều.',
+    'Công tác nắm bắt tâm tư, nguyện vọng và đôn đốc một số đảng viên/quần chúng trong tổ công tác đôi lúc chưa thật sự sâu sát, kịp thời.',
+  ],
+  remediationResults: [
+    'Đã khắc phục triệt để100% các hạn chế đã được chỉ ra ở kỳ kiểm điểm năm trước; chủ động lập lịch theo dõi tiến độ công việc hằng tuần, không còn tình trạng chậm trễ báo cáo định kỳ.',
+    'Trong kỳ kiểm điểm trước bản thân không có hạn chế, khuyết điểm lớn bị cấp có thẩm quyền kết luận; luôn tự giác rà soát và hoàn thiện kỹ năng chuyên môn nghiệp vụ.',
   ],
   futureDirections: [
-    'Tăng cường kiểm soát chất lượng sản phẩm ngay từ khâu dự thảo; áp dụng lịch nhắc việc tự động trên hệ thống e-KPI TÂN KHAI trước hạn 5 ngày.',
-    'Chủ động bồi dưỡng nghiệp vụ chuyên sâu, nâng cao kỹ năng phân tích dữ liệu và tham mưu tổng hợp phục vụ chỉ đạo điều hành.',
+    'Tiếp tục rèn luyện phẩm chất chính trị, đạo đức công vụ; chủ động kiểm soát chất lượng văn bản, hồ sơ ngay từ khâu tham mưu ban đầu và hoàn thành 100% chỉ tiêu nhiệm vụ trước hạn.',
+    'Tăng cường phối hợp liên thông giữa các bộ phận; đẩy mạnh ứng dụng chuyển đổi số, số hóa hồ sơ và đề xuất ít nhất 01 giải pháp/sáng kiến nâng cao hiệu quả công tác tại đơn vị.',
+    'Đối với Đảng viên: Nâng cao chất lượng phát biểu xây dựng nghị quyết trong sinh hoạt Chi bộ; phát huy tinh thần tự phê bình và phê bình, gương mẫu trong mọi phong trào của địa phương.',
   ],
 };
 
@@ -1211,16 +1314,16 @@ export const INITIAL_LEGAL_BASIS_DOCS: LegalBasisDocument[] = [
 
 export const INITIAL_REGULATION_VERSIONS: RegulationVersionConfig[] = [
   {
-    versionId: 'v2026.2',
+    versionId: 'v2026.3',
     evaluationYear: 2026,
-    versionName: 'Phiên bản Năm 2026 (Chuẩn Quy định 366-QĐ/TW & Hướng dẫn 02)',
-    effectiveDate: '2026-01-01',
+    versionName: 'Chuẩn Nghị định 233/2026/NĐ-CP (26/6/2026) & Quy định 366-QĐ/TW',
+    effectiveDate: '2026-07-01',
     status: 'active',
-    partyRegulationTitle: 'Hướng dẫn 02 & Quy định 366-QĐ/TW',
-    govRegulationTitle: 'Nghị định 90/2020/NĐ-CP & Công văn 2772',
-    publicServiceRegulationTitle: 'Quy chế đánh giá Viên chức & NLĐ (QĐ-108/QĐ-TTDVTH)',
+    partyRegulationTitle: 'Quy định 366-QĐ/TW & Hướng dẫn 02',
+    govRegulationTitle: 'Nghị định số 233/2026/NĐ-CP ngày 26/6/2026 của Chính phủ',
+    publicServiceRegulationTitle: 'Nghị định số 233/2026/NĐ-CP (Phụ lục I & Phụ lục II)',
     localDirectiveNote:
-      'Áp dụng thống nhất tại Đảng ủy - UBND và các Đơn vị sự nghiệp công lập thuộc Phường Tân Khai, TP. Đồng Nai (30 điểm Tiêu chí chung + 70 điểm KPI).',
+      'Áp dụng thống nhất tại Đảng ủy - UBND, Trường học và các Đơn vị sự nghiệp công lập thuộc Phường Tân Khai, TP. Đồng Nai (30 điểm Tiêu chí chung + 70 điểm Kết quả thực hiện nhiệm vụ).',
     generalMaxScore: 30,
     kpiMaxScore: 70,
     thresholdExcellent: 90,
@@ -1230,7 +1333,7 @@ export const INITIAL_REGULATION_VERSIONS: RegulationVersionConfig[] = [
     enableSixLevelKph: true,
     reportSignLocationAndDate: 'Tân Khai, ngày 26 tháng 12 năm 2026',
     changelogSummary:
-      'Cấu trúc chuẩn 30/70 điểm; khống chế 20% Hoàn thành xuất sắc; hỗ trợ chấm 6 mức có KPH cho khối Sự nghiệp công lập.',
+      'Cập nhật Nghị định số 233/2026/NĐ-CP ngày 26/6/2026 về đánh giá, xếp loại chất lượng đơn vị sự nghiệp công lập và viên chức (30 điểm tiêu chí chung theo Phụ lục I + 70 điểm kết quả nhiệm vụ theo Điều 11; hỗ trợ chu kỳ Năm học cho Giáo viên theo Điều 9, Điều 15).',
   },
   {
     versionId: 'v2027.1',
